@@ -52,7 +52,7 @@ class _SplashScreenState extends State<SplashScreen> {
           gradient: RadialGradient(
             center: Alignment.center,
             radius: 1.5,
-            colors: [Color(0xFF1A1F38), Color(0xFF0A0E21)],
+            colors: [AppTheme.bgCard, AppTheme.bgDark],
           ),
         ),
         child: SafeArea(
@@ -109,7 +109,7 @@ class _SplashScreenState extends State<SplashScreen> {
                 SizedBox(height: R.sp(context, 8)),
 
                 Text(
-                  'Hệ Thống Lớp Học IoT ESP32',
+                  'Điểm danh và điều khiển lớp học',
                   style: TextStyle(
                     fontSize: R.fs(context, 15),
                     color: AppTheme.textSecondary,

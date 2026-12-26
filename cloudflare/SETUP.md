@@ -8,7 +8,7 @@ Internet :443
   ├─ mqtt.duynguyen.io.vn/mqtt  →  Mosquitto (host :443 WS / :1883 TCP)
   │
   └─ duynguyen.io.vn
-        ├─ /api/schedule*  ─┐
+        ├─ /api/schedule*  ─┐   (gồm /api/schedule/attendance: ảnh và lịch sử điểm danh)
         ├─ /api/tts*       ─┼→  classroom-backend :3001  (Docker lớp học + Opus /ws)
         ├─ /audio*         ─┤
         ├─ /ws*            ─┘

@@ -15,14 +15,20 @@ class AuthService {
   String? get token => _token;
 
   Future<Map<String, dynamic>> _post(String path, Map<String, dynamic> body) async {
-    final response = await http
-        .post(
-          Uri.parse('$apiRoot$path'),
-          headers: {'Content-Type': 'application/json'},
-          body: jsonEncode(body),
-        )
-        .timeout(const Duration(seconds: 12));
-    final decoded = jsonDecode(response.body);
+    final http.Response response;
+    final dynamic decoded;
+    try {
+      response = await http
+          .post(
+            Uri.parse('$apiRoot$path'),
+            headers: {'Content-Type': 'application/json'},
+            body: jsonEncode(body),
+          )
+          .timeout(const Duration(seconds: 12));
+      decoded = jsonDecode(response.body);
+    } catch (_) {
+      throw Exception('Không kết nối được máy chủ. Vui lòng kiểm tra mạng và thử lại.');
+    }
     final map = decoded is Map<String, dynamic> ? decoded : <String, dynamic>{};
     if (response.statusCode >= 400 || map['success'] == false) {
       throw Exception(map['message']?.toString() ?? 'Yêu cầu thất bại');

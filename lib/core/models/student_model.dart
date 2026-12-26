@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:typed_data';
 
 class StudentModel {
   final String id;
@@ -6,74 +7,88 @@ class StudentModel {
   final String studentCode;
   final String rfidUid;
   final String className;
-  bool isPresent;
-  DateTime? lastCheckIn;
 
-  StudentModel({
+  /// Đặc trưng khuôn mặt (không phải ảnh), mỗi phần tử dài 256.
+  final List<Float32List> faces;
+  final DateTime? lastCheckIn;
+
+  const StudentModel({
     required this.id,
     required this.name,
-    required this.studentCode,
-    required this.rfidUid,
-    this.className = 'Lớp 10A1',
-    this.isPresent = false,
+    this.studentCode = '',
+    this.rfidUid = '',
+    this.className = '',
+    this.faces = const [],
     this.lastCheckIn,
   });
 
+  bool get hasCard => rfidUid.isNotEmpty;
+  bool get hasFace => faces.isNotEmpty;
+
+  /// Có mặt nghĩa là đã điểm danh trong hôm nay; sang ngày mới tự về vắng.
+  bool get isPresent => isSameDay(lastCheckIn, DateTime.now());
+
+  String get initials {
+    final parts = name.trim().split(RegExp(r'\s+')).where((p) => p.isNotEmpty).toList();
+    if (parts.isEmpty) return '?';
+    final last = String.fromCharCode(parts.last.runes.first);
+    return (parts.length == 1 ? last : String.fromCharCode(parts.first.runes.first) + last).toUpperCase();
+  }
+
   StudentModel copyWith({
-    String? id,
     String? name,
     String? studentCode,
     String? rfidUid,
     String? className,
-    bool? isPresent,
+    List<Float32List>? faces,
     DateTime? lastCheckIn,
   }) {
     return StudentModel(
-      id: id ?? this.id,
+      id: id,
       name: name ?? this.name,
       studentCode: studentCode ?? this.studentCode,
       rfidUid: rfidUid ?? this.rfidUid,
       className: className ?? this.className,
-      isPresent: isPresent ?? this.isPresent,
+      faces: faces ?? this.faces,
       lastCheckIn: lastCheckIn ?? this.lastCheckIn,
     );
   }
 
-  Map<String, dynamic> toJson() {
-    return {
-      'id': id,
-      'name': name,
-      'studentCode': studentCode,
-      'rfidUid': rfidUid.toUpperCase(),
-      'className': className,
-      'isPresent': isPresent,
-      'lastCheckIn': lastCheckIn?.toIso8601String(),
-    };
-  }
+  Map<String, dynamic> toJson() => {
+        'id': id,
+        'name': name,
+        'studentCode': studentCode,
+        'rfidUid': rfidUid,
+        'className': className,
+        'faces': [for (final f in faces) base64Encode(f.buffer.asUint8List(f.offsetInBytes, f.lengthInBytes))],
+        'lastCheckIn': lastCheckIn?.toIso8601String(),
+      };
 
   factory StudentModel.fromJson(Map<String, dynamic> json) {
     return StudentModel(
-      id: json['id'] ?? '',
-      name: json['name'] ?? '',
-      studentCode: json['studentCode'] ?? '',
-      rfidUid: (json['rfidUid'] ?? '').toString().toUpperCase(),
-      className: json['className'] ?? 'Lớp 10A1',
-      isPresent: json['isPresent'] ?? false,
-      lastCheckIn: json['lastCheckIn'] != null ? DateTime.tryParse(json['lastCheckIn']) : null,
+      id: (json['id'] ?? '').toString(),
+      name: (json['name'] ?? '').toString(),
+      studentCode: (json['studentCode'] ?? '').toString(),
+      rfidUid: (json['rfidUid'] ?? '').toString().trim().toUpperCase(),
+      className: (json['className'] ?? '').toString(),
+      faces: [
+        for (final f in (json['faces'] as List? ?? const []))
+          Float32List.sublistView(Uint8List.fromList(base64Decode(f as String))),
+      ],
+      lastCheckIn: DateTime.tryParse((json['lastCheckIn'] ?? '').toString()),
     );
   }
 
-  static String encodeList(List<StudentModel> students) {
-    return jsonEncode(students.map((s) => s.toJson()).toList());
-  }
+  static String encodeList(List<StudentModel> students) => jsonEncode([for (final s in students) s.toJson()]);
 
   static List<StudentModel> decodeList(String rawJson) {
     if (rawJson.isEmpty) return [];
     try {
-      final List<dynamic> list = jsonDecode(rawJson);
-      return list.map((item) => StudentModel.fromJson(item)).toList();
+      return [for (final item in jsonDecode(rawJson) as List) StudentModel.fromJson(item as Map<String, dynamic>)];
     } catch (_) {
       return [];
     }
   }
 }
+
+bool isSameDay(DateTime? a, DateTime b) => a != null && a.year == b.year && a.month == b.month && a.day == b.day;

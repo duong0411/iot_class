@@ -77,7 +77,6 @@ class AuthProvider extends ChangeNotifier {
       notifyListeners();
       return true;
     } catch (e) {
-      if (kDebugMode) print('Lỗi đăng ký: $e');
       _status = AuthStatus.unauthenticated;
       final errorStr = e.toString();
       _errorMessage = errorStr.startsWith('Exception: ')

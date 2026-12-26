@@ -1,5 +1,4 @@
 import 'dart:convert';
-import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:http/http.dart' as http;
@@ -97,7 +96,6 @@ class _ScheduleManagementDialogState extends State<ScheduleManagementDialog> {
             body: jsonEncode({'schedules': jsonList}),
           )
           .timeout(const Duration(seconds: 90));
-      if (kDebugMode) print('HTTP Schedule Sync Status: ${response.statusCode}');
       if (response.statusCode == 200) {
         try {
           final body = jsonDecode(response.body);
@@ -111,7 +109,6 @@ class _ScheduleManagementDialogState extends State<ScheduleManagementDialog> {
         } catch (_) {}
       }
     } catch (e) {
-      if (kDebugMode) print('HTTP Schedule Sync Error: $e');
     }
 
     final mqttService = _getMqttService(context);
@@ -168,7 +165,7 @@ class _ScheduleManagementDialogState extends State<ScheduleManagementDialog> {
                 const SizedBox(width: 8),
                 const Expanded(
                   child: Text(
-                    'Lịch Auto & Lời Dẫn Xiaozhi',
+                    'Lịch phát thông báo',
                     style: TextStyle(
                       color: Colors.white,
                       fontSize: 17,
@@ -382,7 +379,7 @@ class _ScheduleManagementDialogState extends State<ScheduleManagementDialog> {
                       if (!context.mounted) return;
                       ScaffoldMessenger.of(context).showSnackBar(
                         const SnackBar(
-                          content: Text('✅ Đã lưu và đồng bộ lịch!'),
+                          content: Text('Đã lưu và đồng bộ lịch!'),
                           backgroundColor: Colors.green,
                           duration: Duration(seconds: 2),
                         ),
@@ -472,7 +469,7 @@ class _ScheduleManagementDialogState extends State<ScheduleManagementDialog> {
               } catch (e) {
                 if (context.mounted) {
                   ScaffoldMessenger.of(context).showSnackBar(
-                    SnackBar(content: Text('Upload MP3 lỗi: $e'), backgroundColor: Colors.redAccent),
+                    SnackBar(content: Text('Chưa tải được file nhạc. Vui lòng thử lại.'), backgroundColor: Colors.redAccent),
                   );
                 }
               } finally {
@@ -505,7 +502,7 @@ class _ScheduleManagementDialogState extends State<ScheduleManagementDialog> {
                   });
                   if (context.mounted) {
                     ScaffoldMessenger.of(context).showSnackBar(
-                      const SnackBar(content: Text('✅ Đã lấy audio từ YouTube'), backgroundColor: Colors.green),
+                      const SnackBar(content: Text('Đã lấy nhạc từ YouTube'), backgroundColor: Colors.green),
                     );
                   }
                 } else {
@@ -514,7 +511,7 @@ class _ScheduleManagementDialogState extends State<ScheduleManagementDialog> {
               } catch (e) {
                 if (context.mounted) {
                   ScaffoldMessenger.of(context).showSnackBar(
-                    SnackBar(content: Text('YouTube lỗi: $e'), backgroundColor: Colors.redAccent),
+                    SnackBar(content: Text('Chưa lấy được nhạc từ YouTube. Vui lòng kiểm tra lại đường dẫn.'), backgroundColor: Colors.redAccent),
                   );
                 }
               } finally {
@@ -613,9 +610,9 @@ class _ScheduleManagementDialogState extends State<ScheduleManagementDialog> {
                           style: const TextStyle(color: Colors.white, fontSize: 14),
                           maxLines: 3,
                           decoration: const InputDecoration(
-                            labelText: 'Lời dẫn giọng nói Xiaozhi',
+                            labelText: 'Lời nhắc',
                             labelStyle: TextStyle(color: Colors.cyanAccent, fontSize: 13),
-                            hintText: 'Nhập câu thoại để Xiaozhi phát âm...',
+                            hintText: 'Nhập nội dung loa sẽ đọc',
                             hintStyle: TextStyle(color: Colors.white38, fontSize: 12),
                             enabledBorder: OutlineInputBorder(borderSide: BorderSide(color: Colors.white24)),
                             focusedBorder: OutlineInputBorder(borderSide: BorderSide(color: Colors.cyanAccent)),
@@ -705,7 +702,7 @@ class _ScheduleManagementDialogState extends State<ScheduleManagementDialog> {
                       : () {
                           if (audioSource == 'tts' && promptController.text.trim().isEmpty) {
                             ScaffoldMessenger.of(context).showSnackBar(
-                              const SnackBar(content: Text('Nhập lời dẫn TTS'), backgroundColor: Colors.orange),
+                              const SnackBar(content: Text('Vui lòng nhập lời nhắc'), backgroundColor: Colors.orange),
                             );
                             return;
                           }
@@ -717,7 +714,7 @@ class _ScheduleManagementDialogState extends State<ScheduleManagementDialog> {
                           }
                           if (audioSource == 'youtube' && (youtubeController.text.trim().isEmpty || audioUrl.isEmpty)) {
                             ScaffoldMessenger.of(context).showSnackBar(
-                              const SnackBar(content: Text('Dán link YouTube và bấm Lấy audio'), backgroundColor: Colors.orange),
+                              const SnackBar(content: Text('Dán link YouTube và bấm lấy nhạc'), backgroundColor: Colors.orange),
                             );
                             return;
                           }

@@ -13,6 +13,8 @@
 		<key>NSAllowsLocalNetworking</key>
 		<true/>
 	</dict>
+	<key>NSCameraUsageDescription</key>
+	<string>Dùng camera để đăng ký khuôn mặt và điểm danh vào lớp</string>
 	<key>UIBackgroundModes</key>
 	<array>
 		<string>fetch</string>

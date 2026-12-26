@@ -13,10 +13,12 @@ import 'features/auth/screens/splash_screen.dart';
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
 
-  FlutterError.onError = (details) {
-    FlutterError.presentError(details);
-    if (kDebugMode) print(details);
-  };
+  // App dành cho người dùng cuối: không ghi log hay hiện chi tiết lỗi kỹ thuật.
+  if (kReleaseMode) {
+    debugPrint = (String? message, {int? wrapWidth}) {};
+    FlutterError.onError = (_) {};
+    PlatformDispatcher.instance.onError = (_, _) => true;
+  }
 
   SystemChrome.setSystemUIOverlayStyle(
     const SystemUiOverlayStyle(
@@ -66,14 +68,9 @@ class MyApp extends StatelessWidget {
                           const Icon(Icons.warning_amber_rounded, color: Colors.amberAccent, size: 54),
                           const SizedBox(height: 16),
                           const Text(
-                            'Thông Báo Giao Diện',
-                            style: TextStyle(color: Colors.white, fontSize: 18, fontWeight: FontWeight.bold),
-                          ),
-                          const SizedBox(height: 12),
-                          Text(
-                            details.exceptionAsString(),
+                            'Có lỗi khi hiển thị trang này.\nVui lòng đóng và mở lại ứng dụng.',
                             textAlign: TextAlign.center,
-                            style: const TextStyle(color: Colors.white70, fontSize: 13),
+                            style: TextStyle(color: Colors.white, fontSize: 16),
                           ),
                         ],
                       ),

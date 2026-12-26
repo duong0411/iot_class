@@ -1,6 +1,5 @@
 import 'dart:async';
 import 'dart:convert';
-import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
 import 'package:mqtt_client/mqtt_client.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -98,7 +97,6 @@ class DeviceProvider extends ChangeNotifier with WidgetsBindingObserver {
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed) {
-      if (kDebugMode) print('DeviceProvider: App resumed -> Re-checking MQTT & polling status');
       if (!_mqttService.isConnected) {
         _connectMqtt();
       }
@@ -323,8 +321,8 @@ class DeviceProvider extends ChangeNotifier with WidgetsBindingObserver {
       final pct = (value is num) ? value.toInt() : int.tryParse(value.toString());
       final dark = state == 'DARK' || pct == 0;
       classroomLightDark = dark;
-      classroomLightPercent = dark ? 0 : (pct ?? 100);
-      classroomLightStatus = dark ? 'Tối' : 'Sáng';
+      classroomLightPercent = dark ? 0 : 1;
+      classroomLightStatus = dark ? 'Yếu' : 'Tốt';
       classroomStateChanged = true;
     } else if (t.contains('classroom_02_led_mode')) {
       if (!_locked('led_mode')) {
@@ -378,7 +376,7 @@ class DeviceProvider extends ChangeNotifier with WidgetsBindingObserver {
       final body = jsonData?['body'];
       if (body is num) classroomBody = body.toDouble();
       if (rfidUid.isNotEmpty && rfidUid != 'online' && studentProvider != null) {
-        studentProvider!.handleRFIDScanned(rfidUid);
+        studentProvider!.handleRFIDScanned(rfidUid, doorOpened: classroomRfidResult == 'OPEN');
       }
       classroomStateChanged = true;
     }
@@ -423,7 +421,6 @@ class DeviceProvider extends ChangeNotifier with WidgetsBindingObserver {
         }
       }
     } catch (e) {
-      if (kDebugMode) print("Lỗi parse MQTT Payload: $e - Payload raw: $payload");
     }
   }
 
@@ -479,6 +476,23 @@ class DeviceProvider extends ChangeNotifier with WidgetsBindingObserver {
     notifyListeners();
   }
 
+
+  Timer? _doorTimer;
+
+  /// Mở cửa sau khi nhận diện khuôn mặt rồi tự đóng sau 5 giây, giống lúc quẹt thẻ.
+  /// Trả về false khi mạch đang mất kết nối: không xếp hàng lệnh mở cửa để tránh cửa tự mở về sau.
+  bool openDoorForAttendance() {
+    if (!isMqttConnected || !isClassroomDeviceOnline) return false;
+    // Cửa đang được mở sẵn bằng tay thì giữ nguyên, không tự đóng.
+    if (classroomDoorState && _doorTimer == null) return true;
+    if (!classroomDoorState) toggleClassroomDoor();
+    _doorTimer?.cancel();
+    _doorTimer = Timer(const Duration(seconds: 5), () {
+      _doorTimer = null;
+      if (classroomDoorState) toggleClassroomDoor();
+    });
+    return true;
+  }
 
   // ─── Actions: Bếp & Khách ─────────────────────────────────────────────────
   void toggleKitchenLight(String nodeId) {
@@ -589,6 +603,7 @@ class DeviceProvider extends ChangeNotifier with WidgetsBindingObserver {
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     _statusPollingTimer?.cancel();
+    _doorTimer?.cancel();
     _classroomWatchdogTimer?.cancel();
     _mqttSubscription?.cancel();
     for (var timer in _watchdogs.values) {

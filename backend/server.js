@@ -10,6 +10,7 @@ const authRoutes = require('./routes/auth.routes');
 const nodeRoutes = require('./routes/node.routes');
 const ttsRoutes = require('./routes/tts.routes');
 const scheduleAudioRoutes = require('./routes/schedule_audio.routes');
+const attendanceRoutes = require('./routes/attendance.routes');
 const MqttService = require('./services/mqtt.service');
 const XiaoZhiService = require('./services/xiaozhi.service');
 
@@ -71,6 +72,8 @@ app.use('/api/auth', authRoutes);
 app.use('/api/nodes', nodeRoutes);
 app.use('/api/tts', ttsRoutes);
 app.use('/api/schedule/audio', scheduleAudioRoutes);
+// Tunnel chỉ chuyển /api/schedule* về backend lớp học, nên app gọi qua nhánh này.
+app.use(['/api/schedule/attendance', '/api/attendance'], attendanceRoutes);
 
 // HTTP Endpoint phục vụ Xiaozhi ESP32 gọi trực tiếp tải danh sách Lịch & MP3 Voice URL (Không qua MQTT)
 let httpSchedules = [];

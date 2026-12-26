@@ -23,9 +23,13 @@ services:
     volumes:
       # Giữ file TTS / MP3 lịch giữa các lần restart
       - classroom_audio:/usr/src/app/public/audio
+      # Nhật ký và ảnh điểm danh
+      - classroom_attendance:/usr/src/app/data/attendance
     extra_hosts:
       - "host.docker.internal:host-gateway"
 
 volumes:
   classroom_audio:
+    driver: local
+  classroom_attendance:
     driver: local

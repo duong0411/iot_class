@@ -68,10 +68,8 @@ class MqttService extends ChangeNotifier {
     _client!.connectionMessage = connMsg;
 
     try {
-      if (kDebugMode) print('MQTT: Đang kết nối WSS tới $wssUrl (Client ID: $_persistentClientId) ...');
       await _client!.connect().timeout(const Duration(seconds: 10));
     } catch (e) {
-      if (kDebugMode) print('MQTT: Lỗi kết nối - $e');
       _isConnected = false;
       _startAutoReconnectTimer();
       notifyListeners();
@@ -96,7 +94,6 @@ class MqttService extends ChangeNotifier {
     _autoReconnectTimer?.cancel();
     _autoReconnectTimer = Timer.periodic(const Duration(seconds: 5), (_) {
       if (!_isConnected && (_client?.connectionStatus?.state != MqttConnectionState.connected)) {
-        if (kDebugMode) print('MQTT: Auto-reconnect timer checking connection...');
         connect();
       }
     });
@@ -174,7 +171,6 @@ class MqttService extends ChangeNotifier {
           'raw': payload,
         });
       } catch (e) {
-        if (kDebugMode) print('MQTT listen error: $e');
       }
     });
   }
@@ -184,7 +180,6 @@ class MqttService extends ChangeNotifier {
   // ═══════════════════════════════════════════════════════════
   void publish(String topic, String message, {MqttQos qos = MqttQos.atMostOnce}) {
     if (!_isConnected || _client == null || _client?.connectionStatus?.state != MqttConnectionState.connected) {
-      if (kDebugMode) print('MQTT TX Warning: Chưa kết nối MQTT, đang kết nối lại...');
       connect().then((ok) {
         if (ok) publish(topic, message, qos: qos);
       });
@@ -195,10 +190,8 @@ class MqttService extends ChangeNotifier {
       final builder = MqttClientPayloadBuilder();
       builder.addUTF8String(message);
 
-      if (kDebugMode) print('MQTT TX: [$topic] → $message');
       _client!.publishMessage(topic, qos, builder.payload!);
     } catch (e) {
-      if (kDebugMode) print('MQTT TX error: $e');
     }
   }
 
@@ -236,7 +229,6 @@ class MqttService extends ChangeNotifier {
   //  CALLBACKS
   // ═══════════════════════════════════════════════════════════
   void _onConnected() {
-    if (kDebugMode) print('MQTT: ✅ Đã kết nối WSS thành công!');
     _isConnected = true;
     _autoReconnectTimer?.cancel();
     requestClassroomStatus();
@@ -244,18 +236,15 @@ class MqttService extends ChangeNotifier {
   }
 
   void _onDisconnected() {
-    if (kDebugMode) print('MQTT: ⚠️ Đã ngắt kết nối');
     _isConnected = false;
     _startAutoReconnectTimer();
     notifyListeners();
   }
 
   void _onAutoReconnect() {
-    if (kDebugMode) print('MQTT: 🔄 Đang tự động kết nối lại...');
   }
 
   void _onAutoReconnected() {
-    if (kDebugMode) print('MQTT: ✅ Tự động kết nối lại thành công!');
     _isConnected = true;
     _autoReconnectTimer?.cancel();
     subscribeNodes(_currentNodes);
@@ -264,7 +253,6 @@ class MqttService extends ChangeNotifier {
   }
 
   void _onSubscribed(String topic) {
-    // if (kDebugMode) print('MQTT: 📡 Subscribed: $topic');
   }
 
   // ═══════════════════════════════════════════════════════════

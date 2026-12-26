@@ -98,4 +98,10 @@ android/app/google-services.json
 *.wav
 backend/public/audio/
 
+# Ảnh điểm danh (dữ liệu cá nhân)
+backend/data/
+
+# Model ONNX gốc; bản ncnn dùng trong app nằm ở assets/models
+/*.onnx
+
 SmartHome_ESP32/tools/arduino-cli.exe

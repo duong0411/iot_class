@@ -84,7 +84,7 @@ class _LoginScreenState extends State<LoginScreen> {
           gradient: LinearGradient(
             begin: Alignment.topLeft,
             end: Alignment.bottomRight,
-            colors: [Color(0xFF0D1130), Color(0xFF0A0E21), Color(0xFF0D1130)],
+            colors: [AppTheme.surfaceDark, AppTheme.bgDark, AppTheme.surfaceDark],
           ),
         ),
         child: SafeArea(

@@ -29,7 +29,6 @@ class NodeService {
         }
       }
     } catch (e) {
-      print('Lỗi fetch nodes: $e');
     }
     return [];
   }
@@ -60,7 +59,6 @@ class NodeService {
         throw Exception(data['message'] ?? 'Thêm thiết bị thất bại');
       }
     } catch (e) {
-      print('Lỗi create node: $e');
       rethrow;
     }
   }
@@ -77,7 +75,6 @@ class NodeService {
 
       return response.statusCode == 200;
     } catch (e) {
-      print('Lỗi delete node: $e');
       return false;
     }
   }
@@ -98,7 +95,6 @@ class NodeService {
 
       return response.statusCode == 200;
     } catch (e) {
-      print('Lỗi update node state: $e');
       return false;
     }
   }

@@ -2,28 +2,28 @@ import 'package:flutter/material.dart';
 
 class AppTheme {
   // Color Palette
-  static const Color primary = Color(0xFF6C63FF);
-  static const Color primaryLight = Color(0xFF9C94FF);
-  static const Color primaryDark = Color(0xFF3D35CC);
-  static const Color secondary = Color(0xFF00D4AA);
-  static const Color secondaryLight = Color(0xFF4DFFE0);
+  static const Color primary = Color(0xFF2563EB);
+  static const Color primaryLight = Color(0xFF60A5FA);
+  static const Color primaryDark = Color(0xFF1D4ED8);
+  static const Color secondary = Color(0xFF22D3EE);
+  static const Color secondaryLight = Color(0xFF67E8F9);
   static const Color accent = Color(0xFFFF6B6B);
   static const Color warning = Color(0xFFFFB347);
 
   // Dark Theme Colors
-  static const Color bgDark = Color(0xFF0A0E21);
-  static const Color bgCard = Color(0xFF1A1F38);
-  static const Color bgCardLight = Color(0xFF252A45);
-  static const Color surfaceDark = Color(0xFF141829);
+  static const Color bgDark = Color(0xFF0F172A);
+  static const Color bgCard = Color(0xFF1E293B);
+  static const Color bgCardLight = Color(0xFF273449);
+  static const Color surfaceDark = Color(0xFF17213A);
 
   // Text Colors
   static const Color textPrimary = Color(0xFFFFFFFF);
-  static const Color textSecondary = Color(0xFFB0B7CC);
-  static const Color textMuted = Color(0xFF6B7280);
+  static const Color textSecondary = Color(0xFFCBD5E1);
+  static const Color textMuted = Color(0xFF94A3B8);
 
   // Status Colors
-  static const Color success = Color(0xFF4CAF50);
-  static const Color danger = Color(0xFFFF4757);
+  static const Color success = Color(0xFF34D399);
+  static const Color danger = Color(0xFFEF4444);
   static const Color info = Color(0xFF2196F3);
 
   static const TextTheme _textTheme = TextTheme(

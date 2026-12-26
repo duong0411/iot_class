@@ -1,9 +1,14 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../../../core/providers/device_provider.dart';
 import '../../../core/providers/student_provider.dart';
+import '../../../core/theme/app_theme.dart';
+import '../../attendance/screens/attendance_screen.dart';
+import '../../attendance/screens/student_form_screen.dart';
+import '../../attendance/screens/students_screen.dart';
+import '../../attendance/widgets/attendance_ui.dart';
 import 'classroom_screen.dart';
-import 'student_management_screen.dart';
 
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key});
@@ -13,54 +18,74 @@ class HomeScreen extends StatefulWidget {
 }
 
 class _HomeScreenState extends State<HomeScreen> {
-  int _currentIndex = 0;
-
-  final List<Widget> _pages = const [
-    ClassroomScreen(),
-    StudentManagementScreen(),
-  ];
+  int _index = 0;
+  StreamSubscription<CardScan>? _scans;
 
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      final studentProvider = Provider.of<StudentProvider>(context, listen: false);
-      final deviceProvider = Provider.of<DeviceProvider>(context, listen: false);
-      deviceProvider.attachStudentProvider(studentProvider);
+      if (!mounted) return;
+      final students = context.read<StudentProvider>();
+      context.read<DeviceProvider>().attachStudentProvider(students);
+      _scans = students.cardScans.listen(_onCard);
+      students.syncLogs();
     });
+  }
+
+  @override
+  void dispose() {
+    _scans?.cancel();
+    super.dispose();
+  }
+
+  void _onCard(CardScan scan) {
+    // Màn hình khác đang mở (ví dụ đang đăng ký thẻ) tự xử lý.
+    if (!mounted || ModalRoute.of(context)?.isCurrent != true) return;
+    final s = scan.student;
+    if (s == null) {
+      showMessage(context, 'Có thẻ chưa đăng ký',
+          action: SnackBarAction(
+            label: 'Đăng ký',
+            textColor: AppTheme.secondary,
+            onPressed: () => Navigator.push(
+                context, MaterialPageRoute(builder: (_) => StudentFormScreen(cardUid: scan.uid))),
+          ));
+    } else {
+      showMessage(context, scan.doorOpened
+          ? '${s.name} đã điểm danh bằng thẻ'
+          : '${s.name} đã điểm danh. Cửa chưa mở vì chưa đo được thân nhiệt phù hợp.');
+    }
   }
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: const Color(0xFF0F172A),
+      backgroundColor: AppTheme.bgDark,
       body: IndexedStack(
-        index: _currentIndex,
-        children: _pages,
-      ),
-      bottomNavigationBar: BottomNavigationBar(
-        currentIndex: _currentIndex,
-        onTap: (index) {
-          setState(() {
-            _currentIndex = index;
-          });
-        },
-        backgroundColor: const Color(0xFF1E293B),
-        selectedItemColor: Colors.cyanAccent,
-        unselectedItemColor: Colors.white54,
-        selectedFontSize: 12,
-        unselectedFontSize: 12,
-        type: BottomNavigationBarType.fixed,
-        items: const [
-          BottomNavigationBarItem(
-            icon: Icon(Icons.school),
-            label: 'Lớp Học',
-          ),
-          BottomNavigationBarItem(
-            icon: Icon(Icons.badge),
-            label: 'Điểm Danh RFID',
-          ),
+        index: _index,
+        children: [
+          ClassroomScreen(onOpenAttendance: () => setState(() => _index = 1)),
+          const AttendanceScreen(),
+          const StudentsScreen(),
         ],
+      ),
+      bottomNavigationBar: NavigationBarTheme(
+        data: NavigationBarThemeData(
+          backgroundColor: AppTheme.bgCard,
+          indicatorColor: AppTheme.primary,
+          iconTheme: const WidgetStatePropertyAll(IconThemeData(color: Colors.white)),
+          labelTextStyle: const WidgetStatePropertyAll(TextStyle(color: Colors.white, fontSize: 13)),
+        ),
+        child: NavigationBar(
+          selectedIndex: _index,
+          onDestinationSelected: (i) => setState(() => _index = i),
+          destinations: const [
+            NavigationDestination(icon: Icon(Icons.school_outlined), selectedIcon: Icon(Icons.school), label: 'Lớp học'),
+            NavigationDestination(icon: Icon(Icons.how_to_reg_outlined), selectedIcon: Icon(Icons.how_to_reg), label: 'Điểm danh'),
+            NavigationDestination(icon: Icon(Icons.groups_outlined), selectedIcon: Icon(Icons.groups), label: 'Học sinh'),
+          ],
+        ),
       ),
     );
   }
