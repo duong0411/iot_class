@@ -9,7 +9,7 @@ import '../../../core/providers/student_provider.dart';
 import '../../../core/theme/app_theme.dart';
 import '../widgets/attendance_ui.dart';
 
-/// Lấy 4 mẫu: hai mẫu nhìn thẳng, hai mẫu quay nhẹ sang hai bên. Trả về danh sách đặc trưng.
+/// Lấy đúng một ảnh nhìn thẳng, đủ rõ. Trả về đặc trưng khuôn mặt của ảnh đó.
 class FaceEnrollScreen extends StatefulWidget {
   final String name;
   final String? studentId;
@@ -23,12 +23,7 @@ class FaceEnrollScreen extends StatefulWidget {
 }
 
 class _FaceEnrollScreenState extends State<FaceEnrollScreen> {
-  static const _steps = ['Nhìn thẳng vào camera', 'Giữ yên, nhìn thẳng', 'Quay nhẹ mặt sang một bên', 'Quay nhẹ sang bên còn lại'];
-
   late final FaceCamera _camera = widget.cameraBuilder?.call(_onResult) ?? FaceCamera(onResult: _onResult);
-  final List<Float32List> _samples = [];
-  double _side = 0;
-  DateTime _last = DateTime(0);
   String? _problem;
   bool _done = false;
 
@@ -50,37 +45,20 @@ class _FaceEnrollScreenState extends State<FaceEnrollScreen> {
     if (!mounted || _done) return;
     final problem = _check(r);
     if (problem != _problem) setState(() => _problem = problem);
-    if (problem != null || DateTime.now().difference(_last) < const Duration(milliseconds: 700)) return;
+    if (problem != null) return;
 
-    final step = _samples.length;
-    if (step >= 2) {
-      final turned = r.yaw.abs() >= 0.18 && r.yaw.abs() <= 0.65;
-      if (!turned || (step == 3 && r.yaw.sign == _side)) return;
-    } else if (r.yaw.abs() > 0.2) {
+    final e = r.embedding!;
+    _done = true;
+    final other = context.read<StudentProvider>().matchFace(e, ignoreId: widget.studentId);
+    if (other != null) {
+      showMessage(context, 'Khuôn mặt này đã đăng ký cho ${other.student.name}', error: true);
+      Navigator.pop(context);
       return;
     }
-    final e = r.embedding!;
-    if (_samples.isNotEmpty && StudentProvider.similarity(_samples.first, e) < 0.35) {
-      return setState(() => _problem = 'Hãy giữ cùng một người trong khung');
-    }
-    if (_samples.isEmpty) {
-      final other = context.read<StudentProvider>().matchFace(e, ignoreId: widget.studentId);
-      if (other != null) {
-        _done = true;
-        showMessage(context, 'Khuôn mặt này đã đăng ký cho ${other.student.name}', error: true);
-        Navigator.pop(context);
-        return;
-      }
-    }
-    if (step == 2) _side = r.yaw.sign;
-    _last = DateTime.now();
     HapticFeedback.selectionClick();
-    setState(() => _samples.add(e));
-    if (_samples.length == _steps.length) {
-      _done = true;
-      await Future<void>.delayed(const Duration(milliseconds: 500));
-      if (mounted) Navigator.pop(context, _samples);
-    }
+    setState(() {});
+    await Future<void>.delayed(const Duration(milliseconds: 700));
+    if (mounted) Navigator.pop(context, e);
   }
 
   String? _check(FaceResult r) {
@@ -91,13 +69,12 @@ class _FaceEnrollScreenState extends State<FaceEnrollScreen> {
     if (r.brightness > 225) return 'Quá chói, hãy tránh đèn chiếu vào mặt';
     if (r.sharpness < 15) return 'Hình bị mờ, hãy giữ yên';
     if (r.roll.abs() > 20) return 'Giữ thẳng đầu';
+    if (r.yaw.abs() > 0.2) return 'Nhìn thẳng vào camera';
     return null;
   }
 
   @override
   Widget build(BuildContext context) {
-    final n = _samples.length;
-    final done = n == _steps.length;
     return Scaffold(
       backgroundColor: AppTheme.bgDark,
       extendBodyBehindAppBar: true,
@@ -105,7 +82,7 @@ class _FaceEnrollScreenState extends State<FaceEnrollScreen> {
       body: Stack(
         fit: StackFit.expand,
         children: [
-          FaceCameraView(camera: _camera, color: n == 0 ? Colors.white : AppTheme.success, progress: n / _steps.length),
+          FaceCameraView(camera: _camera, color: _done ? AppTheme.success : Colors.white, progress: _done ? 1 : 0),
           ListenableBuilder(
             listenable: _camera,
             builder: (context, _) => !_camera.isReady
@@ -124,12 +101,10 @@ class _FaceEnrollScreenState extends State<FaceEnrollScreen> {
                             Text(widget.name, style: const TextStyle(color: AppTheme.textSecondary)),
                             const SizedBox(height: 6),
                             Text(
-                              done ? 'Đã xong' : _problem ?? _steps[n],
+                              _done ? 'Đã chụp xong' : _problem ?? 'Nhìn thẳng vào camera',
                               textAlign: TextAlign.center,
                               style: const TextStyle(color: Colors.white, fontSize: 20, fontWeight: FontWeight.w600),
                             ),
-                            const SizedBox(height: 6),
-                            Text('Đã lấy $n/${_steps.length} mẫu', style: const TextStyle(color: AppTheme.textSecondary)),
                           ],
                         ),
                       ),

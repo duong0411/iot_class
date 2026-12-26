@@ -6,7 +6,6 @@ import 'core/theme/app_theme.dart';
 import 'core/providers/auth_provider.dart';
 import 'core/providers/device_provider.dart';
 import 'core/providers/student_provider.dart';
-import 'core/services/hazard_alert_service.dart';
 import 'core/services/mqtt_service.dart';
 import 'features/auth/screens/splash_screen.dart';
 
@@ -32,7 +31,6 @@ void main() async {
     DeviceOrientation.portraitDown,
   ]);
 
-  await HazardAlertService.start();
   runApp(const MyApp());
 }
 

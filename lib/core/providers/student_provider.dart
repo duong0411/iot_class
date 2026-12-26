@@ -195,7 +195,7 @@ class StudentProvider extends ChangeNotifier {
   Future<void> checkInByFace(FaceMatch m, {required bool doorOpened, Uint8List? photo}) =>
       _record(m.student, CheckInMethod.face, doorOpened: doorOpened, score: m.score, photo: photo);
 
-  /// Đầu đọc ngoài cửa báo có thẻ. [doorOpened] do mạch quyết định theo thân nhiệt.
+  /// Đầu đọc ngoài cửa báo có thẻ.
   Future<void> handleRFIDScanned(String rawUid, {bool doorOpened = false}) async {
     await ready;
     final uid = normalizeUid(rawUid);

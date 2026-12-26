@@ -5,18 +5,22 @@ import 'dart:typed_data';
 import 'package:alot/core/face/face_camera.dart';
 import 'package:alot/core/face/face_engine.dart';
 import 'package:alot/core/models/attendance_log.dart';
+import 'package:alot/core/models/node_model.dart';
 import 'package:alot/core/models/student_model.dart';
 import 'package:alot/core/providers/device_provider.dart';
 import 'package:alot/core/providers/student_provider.dart';
 import 'package:alot/core/services/attendance_service.dart';
+import 'package:alot/core/services/mqtt_service.dart';
 import 'package:alot/core/theme/app_theme.dart';
 import 'package:alot/features/attendance/screens/attendance_screen.dart';
 import 'package:alot/features/attendance/screens/face_checkin_screen.dart';
 import 'package:alot/features/attendance/screens/face_enroll_screen.dart';
 import 'package:alot/features/attendance/screens/student_form_screen.dart';
 import 'package:alot/features/attendance/screens/students_screen.dart';
+import 'package:alot/features/home/screens/classroom_screen.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:mqtt_client/mqtt_client.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -49,6 +53,28 @@ class FakeDevice extends ChangeNotifier implements DeviceProvider {
     return online;
   }
 
+  @override
+  dynamic noSuchMethod(Invocation i) => super.noSuchMethod(i);
+}
+
+/// Không nối broker thật; ghi lại lệnh gửi xuống mạch.
+class FakeMqtt extends ChangeNotifier implements MqttService {
+  final sent = <String>[];
+  @override
+  bool get isConnected => true;
+  @override
+  Future<bool> connect() async => true;
+  @override
+  Stream<Map<String, dynamic>> get messages => const Stream.empty();
+  @override
+  void subscribeNodes(List<NodeModel> nodes) {}
+  @override
+  void requestClassroomStatus() {}
+  @override
+  void disconnect() {}
+  @override
+  void publish(String topic, String message, {MqttQos qos = MqttQos.atMostOnce}) =>
+      sent.add('${topic.split('/')[1]}=$message');
   @override
   dynamic noSuchMethod(Invocation i) => super.noSuchMethod(i);
 }
@@ -211,10 +237,10 @@ void main() {
     await t.pump(const Duration(seconds: 4));
   });
 
-  testWidgets('đăng ký mặt: đủ 4 mẫu, hai bên khác nhau, chặn nhiều người', (t) async {
+  testWidgets('đăng ký mặt: đúng một ảnh nhìn thẳng, chặn nhiều người và mặt nghiêng', (t) async {
     final a = unit(1);
     late FakeCamera cam;
-    List<Float32List>? out;
+    Float32List? out;
     await t.pumpWidget(app(Builder(
       builder: (c) => TextButton(
         onPressed: () async => out = await Navigator.push(
@@ -225,23 +251,44 @@ void main() {
     await t.tap(find.text('mở'));
     await t.pump();
     await t.pump(const Duration(seconds: 1));
-    Future<void> shot(FaceResult r) async {
-      unawaited(cam.frame(r));
-      await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 750)));
-      await t.pump(const Duration(milliseconds: 600));
-    }
 
-    await shot(face(a, count: 2));
+    unawaited(cam.frame(face(a, count: 2)));
+    await t.pump();
     expect(find.text('Chỉ để một người trong khung'), findsOneWidget);
-    await shot(face(a));
-    await shot(face(a));
-    await shot(face(a, yaw: .3));
-    await shot(face(a, yaw: .3)); // cùng bên: chưa tính
-    expect(find.text('Đã lấy 3/4 mẫu'), findsOneWidget);
-    await shot(face(a, yaw: -.3));
+    unawaited(cam.frame(face(a, yaw: .4)));
+    await t.pump();
+    expect(find.text('Nhìn thẳng vào camera'), findsOneWidget);
+    expect(out, isNull);
+    unawaited(cam.frame(face(a)));
+    unawaited(cam.frame(face(unit(2)))); // khung sau không được thay ảnh đã chụp
+    await t.pump();
+    expect(find.text('Đã chụp xong'), findsOneWidget);
     await t.pump(const Duration(seconds: 1));
     await t.pump(const Duration(seconds: 1));
-    expect(out, hasLength(4));
+    expect(out, same(a));
+  });
+
+  testWidgets('đăng ký mặt: từ chối khuôn mặt đã có chủ', (t) async {
+    final a = unit(1);
+    await settle(t, () => students.saveStudent(name: 'Bình', faces: [a]));
+    late FakeCamera cam;
+    Float32List? out;
+    await t.pumpWidget(app(Scaffold(body: Builder(
+      builder: (c) => TextButton(
+        onPressed: () async => out = await Navigator.push(
+            c, MaterialPageRoute(builder: (_) => FaceEnrollScreen(name: 'An', cameraBuilder: (h) => cam = FakeCamera(h)))),
+        child: const Text('mở'),
+      ),
+    ))));
+    await t.tap(find.text('mở'));
+    await t.pump();
+    await t.pump(const Duration(seconds: 1));
+    unawaited(cam.frame(face(a)));
+    await t.pump();
+    await t.pump(const Duration(seconds: 1));
+    expect(out, isNull);
+    expect(find.textContaining('đã đăng ký cho Bình'), findsOneWidget);
+    await t.pump(const Duration(seconds: 5));
   });
 
   testWidgets('form: nhận thẻ từ đầu đọc rồi lưu', (t) async {
@@ -278,6 +325,77 @@ void main() {
       }
     });
   }
+
+  testWidgets('mạch CLASSROOM_01: đọc trạng thái, đảo relay, thẻ, bỏ qua mạch khác', (t) async {
+    final mqtt = FakeMqtt();
+    final d = DeviceProvider(mqtt: mqtt)..studentProvider = students;
+    await settle(t, () => students.saveStudent(name: 'An', rfidUid: 'A1B2C3D4'));
+    d.handleMessage('tele/CLASSROOM_02_temp/status', '{"value":99}');
+    d.handleMessage('tele/CLASSROOM_02/status', 'online');
+    expect(d.isClassroomDeviceOnline, false);
+    d.handleMessage('tele/classroom_temp/status', '{"value":29.3}');
+    d.handleMessage('tele/classroom_humi/status', '{"value":43.0}');
+    d.handleMessage('tele/classroom_light/status', '{"value":"Yeu"}');
+    d.handleMessage('tele/classroom_mode/status', '{"value":"MANUAL"}');
+    d.handleMessage('tele/classroom_led/status', '{"value":"OFF"}');
+    d.handleMessage('tele/classroom_fan/status', '{"value":"ON"}');
+    d.handleMessage('tele/classroom_door/status', '{"value":90}');
+    expect((d.classroomTemp, d.classroomHumi, d.classroomLightStatus), (29.3, 43.0, 'Yếu'));
+    expect((d.isClassroomAuto, d.classroomLedState, d.classroomFanState, d.classroomDoorState), (false, true, false, true));
+    expect((DeviceProvider.relayCommand(true), DeviceProvider.relayCommand(false)), ('OFF', 'ON'));
+    await settle(t, () async => d.handleMessage('tele/classroom_rfid/status', '{"uid":"A1B2C3D4"}'));
+    expect(students.logs.single.doorOpened, true);
+
+    // Bấm công tắc khi đang tự động thì chuyển sang thủ công.
+    d.setClassroomMode(true);
+    d.toggleClassroomFan();
+    expect((d.isClassroomAuto, d.classroomFanState), (false, true));
+    d.toggleClassroomLed();
+    expect(mqtt.sent, ['classroom_mode=AUTO', 'classroom_mode=MANUAL', 'classroom_fan=OFF', 'classroom_led=ON']);
+
+    // Khuôn mặt: luôn gửi lệnh mở, tự đóng sau 5 giây kể cả khi cửa đang mở do quẹt thẻ.
+    mqtt.sent.clear();
+    expect(d.openDoorForAttendance(), true);
+    await t.pump(const Duration(seconds: 4));
+    expect(mqtt.sent, ['classroom_door=ON']);
+    await t.pump(const Duration(seconds: 2));
+    expect(mqtt.sent, ['classroom_door=ON', 'classroom_door=OFF']);
+    // Cửa mở bằng nút trong app thì giữ nguyên.
+    mqtt.sent.clear();
+    d.toggleClassroomDoor();
+    d.openDoorForAttendance();
+    await t.pump(const Duration(seconds: 6));
+    expect(mqtt.sent, ['classroom_door=ON']);
+    // Mạch mất kết nối: không gửi lệnh mở.
+    d.toggleClassroomDoor();
+    d.handleMessage('tele/CLASSROOM_01/status', 'offline');
+    await t.pump(const Duration(seconds: 2)); // không tự báo có kết nối lại
+    mqtt.sent.clear();
+    expect(d.openDoorForAttendance(), false);
+    expect(mqtt.sent, isEmpty);
+
+    for (final width in [320.0, 412.0]) {
+      t.view.physicalSize = Size(width, 1600);
+      t.view.devicePixelRatio = 1;
+      t.platformDispatcher.textScaleFactorTestValue = 1.3;
+      await t.pumpWidget(MultiProvider(
+        providers: [
+          ChangeNotifierProvider<StudentProvider>.value(value: students),
+          ChangeNotifierProvider<DeviceProvider>.value(value: d),
+        ],
+        child: MaterialApp(theme: AppTheme.darkTheme, home: const ClassroomScreen()),
+      ));
+      await t.pump();
+      expect(t.takeException(), isNull);
+      expect(find.text('29.3°C'), findsOneWidget);
+      expect(find.textContaining('hân nhiệt'), findsNothing);
+      expect(find.textContaining('CO2'), findsNothing);
+    }
+    addTearDown(t.view.reset);
+    addTearDown(t.platformDispatcher.clearTextScaleFactorTestValue);
+    await t.pumpWidget(const SizedBox());
+    d.dispose();
+  });
 
   test('viết tắt tên', () {
     expect(const StudentModel(id: '1', name: 'Nguyễn Văn An').initials, 'NA');

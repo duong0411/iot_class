@@ -15,7 +15,6 @@ class ClassroomScreen extends StatelessWidget {
     final students = Provider.of<StudentProvider>(context);
     final online = device.isMqttConnected && device.isClassroomDeviceOnline;
     final noData = device.lastClassroomDataTime == null;
-    final alarm = device.classroomGas || device.classroomFire;
 
     return Scaffold(
       backgroundColor: AppTheme.bgDark,
@@ -29,7 +28,7 @@ class ClassroomScreen extends StatelessWidget {
             onPressed: () => showDialog(context: context, builder: (_) => const ScheduleManagementDialog()),
             icon: const Icon(Icons.alarm_on, color: Colors.cyanAccent),
           ),
-          _onlineChip(device.isMqttConnected && device.isClassroomDeviceOnline),
+          _onlineChip(online),
         ],
       ),
       body: RefreshIndicator(
@@ -40,21 +39,11 @@ class ClassroomScreen extends StatelessWidget {
         child: ListView(
           padding: const EdgeInsets.all(16),
           children: [
-            if (!device.isClassroomDeviceOnline) _banner(
+            if (!online) _banner(
               color: Colors.redAccent,
               icon: Icons.wifi_off,
               title: 'Chưa kết nối được với lớp học',
               body: 'Kiểm tra nguồn điện và WiFi của thiết bị trong lớp. Số liệu bên dưới có thể đã cũ.',
-            ),
-            if (alarm) _banner(
-              color: device.classroomFire ? Colors.deepOrange : Colors.amber,
-              icon: device.classroomFire ? Icons.local_fire_department : Icons.cloud,
-              title: device.classroomFire && device.classroomGas
-                  ? 'Cảnh báo cháy và CO2'
-                  : device.classroomFire
-                      ? 'Cảnh báo cháy'
-                      : 'Cảnh báo CO2',
-              body: 'Còi báo động trong lớp đang kêu. Hãy kiểm tra lớp học ngay.',
             ),
             _summary(students, onOpenAttendance),
             const SizedBox(height: 16),
@@ -64,55 +53,28 @@ class ClassroomScreen extends StatelessWidget {
                 _sensor('Nhiệt độ', noData ? '--' : '${device.classroomTemp.toStringAsFixed(1)}°C', Icons.thermostat, Colors.orangeAccent),
                 const SizedBox(width: 10),
                 _sensor('Độ ẩm', noData ? '--' : '${device.classroomHumi.toStringAsFixed(0)}%', Icons.water_drop, Colors.lightBlueAccent),
-              ],
-            ),
-            const SizedBox(height: 10),
-            Row(
-              children: [
+                const SizedBox(width: 10),
                 _sensor(
                   'Ánh sáng',
                   noData ? '--' : device.classroomLightStatus,
                   device.classroomLightDark ? Icons.nightlight : Icons.wb_sunny,
                   device.classroomLightDark ? Colors.blueGrey : Colors.amber,
                 ),
-                const SizedBox(width: 10),
-                _sensor(
-                  'Thân nhiệt',
-                  device.classroomBody == null ? '--' : '${device.classroomBody!.toStringAsFixed(1)}°C',
-                  Icons.personal_injury,
-                  Colors.pinkAccent,
-                ),
-              ],
-            ),
-            const SizedBox(height: 10),
-            Row(
-              children: [
-                _sensor('CO2', device.classroomGas ? 'Cảnh báo' : (online ? 'An toàn' : 'Chưa rõ'), Icons.cloud, device.classroomGas ? Colors.redAccent : (online ? Colors.greenAccent : Colors.blueGrey)),
-                const SizedBox(width: 10),
-                _sensor('Cháy', device.classroomFire ? 'Cảnh báo' : (online ? 'An toàn' : 'Chưa rõ'), Icons.local_fire_department, device.classroomFire ? Colors.deepOrange : (online ? Colors.greenAccent : Colors.blueGrey)),
               ],
             ),
             const SizedBox(height: 18),
-            _actuatorCard(
-              icon: Icons.lightbulb,
-              color: Colors.amberAccent,
-              title: 'Đèn',
-              auto: device.isLedAuto,
-              isOn: device.classroomLedState,
-              rule: 'Tự động bật khi trời tối, tắt khi đủ sáng.',
-              onMode: (auto) => device.setClassroomLedMode(auto),
-              onPower: device.toggleClassroomLed,
-            ),
+            const _SectionTitle('Thiết bị'),
+            _modeCard(device),
             const SizedBox(height: 12),
-            _actuatorCard(
-              icon: Icons.air,
-              color: Colors.cyanAccent,
-              title: 'Quạt',
-              auto: device.isFanAuto,
-              isOn: device.classroomFanState,
-              rule: 'Tự động bật khi nóng trên 30°C hoặc có khí CO2.',
-              onMode: (auto) => device.setClassroomFanMode(auto),
-              onPower: device.toggleClassroomFan,
+            IntrinsicHeight(
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  _switchCard('Quạt', Icons.air, Colors.cyanAccent, device.classroomFanState, device.toggleClassroomFan),
+                  const SizedBox(width: 10),
+                  _switchCard('Đèn', Icons.lightbulb, Colors.amberAccent, device.classroomLedState, device.toggleClassroomLed),
+                ],
+              ),
             ),
             const SizedBox(height: 12),
             _doorCard(device),
@@ -233,47 +195,57 @@ Widget _sensor(String title, String value, IconData icon, Color color) {
   );
 }
 
-Widget _actuatorCard({
-  required IconData icon,
-  required Color color,
-  required String title,
-  required bool auto,
-  required bool isOn,
-  required String rule,
-  required ValueChanged<bool> onMode,
-  required VoidCallback onPower,
-}) {
+Widget _modeCard(DeviceProvider device) {
+  final auto = device.isClassroomAuto;
   return Container(
     padding: const EdgeInsets.all(14),
-    decoration: BoxDecoration(
-      color: const Color(0xFF1E293B),
-      borderRadius: BorderRadius.circular(16),
-      border: Border.all(color: isOn ? color : Colors.white12),
-    ),
+    decoration: BoxDecoration(color: const Color(0xFF1E293B), borderRadius: BorderRadius.circular(16)),
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Row(
           children: [
-            Icon(icon, color: color),
+            Expanded(child: _modeButton('Tự động', auto, Colors.greenAccent, () => device.setClassroomMode(true))),
             const SizedBox(width: 8),
-            Expanded(child: Text(title, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold))),
-            Text(isOn ? 'BẬT' : 'TẮT', style: TextStyle(color: isOn ? color : Colors.white38, fontWeight: FontWeight.bold)),
+            Expanded(child: _modeButton('Thủ công', !auto, Colors.orangeAccent, () => device.setClassroomMode(false))),
           ],
         ),
-        const SizedBox(height: 8),
-        Text(rule, style: const TextStyle(color: Colors.white60, fontSize: 12)),
         const SizedBox(height: 10),
-        Row(
-          children: [
-            Expanded(child: _modeButton('Tự động', auto, color, () => onMode(true))),
-            const SizedBox(width: 8),
-            Expanded(child: _modeButton('Thủ công', !auto, Colors.orangeAccent, () => onMode(false))),
-            const SizedBox(width: 8),
-            Switch(value: isOn, activeThumbColor: color, onChanged: (_) => onPower()),
-          ],
+        Text(
+          auto
+              ? 'Quạt bật khi nóng từ 27°C, đèn bật khi trời tối. Bấm công tắc bên dưới sẽ chuyển sang thủ công.'
+              : 'Bạn tự bật tắt quạt và đèn. Chọn Tự động để cảm biến điều khiển.',
+          style: const TextStyle(color: Colors.white60, fontSize: 12),
         ),
       ],
+    ),
+  );
+}
+
+Widget _switchCard(String title, IconData icon, Color color, bool isOn, VoidCallback onTap) {
+  return Expanded(
+    child: Container(
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: const Color(0xFF1E293B),
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: isOn ? color : Colors.white12),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Icon(icon, color: isOn ? color : Colors.white38),
+              const Spacer(),
+              Switch(value: isOn, activeThumbColor: color, onChanged: (_) => onTap()),
+            ],
+          ),
+          const SizedBox(height: 8),
+          Text(title, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
+          Text(isOn ? 'Đang bật' : 'Đang tắt', style: TextStyle(color: isOn ? color : Colors.white60, fontSize: 12)),
+        ],
+      ),
     ),
   );
 }
@@ -297,8 +269,6 @@ Widget _modeButton(String label, bool selected, Color color, VoidCallback onTap)
 
 Widget _doorCard(DeviceProvider device) {
   final open = device.classroomDoorState;
-  final body = device.classroomBody;
-  final bodyText = body == null ? 'chưa đọc' : '${body.toStringAsFixed(1)}°C';
   return Container(
     padding: const EdgeInsets.all(14),
     decoration: BoxDecoration(
@@ -319,11 +289,9 @@ Widget _doorCard(DeviceProvider device) {
         ),
         const SizedBox(height: 8),
         const Text(
-          'Mở khi nhận diện khuôn mặt hoặc quẹt thẻ, tự đóng sau 5 giây. Quẹt thẻ cần đo được thân nhiệt.',
+          'Tự mở rồi tự đóng khi nhận ra khuôn mặt hoặc quẹt thẻ. Mở bằng nút bên dưới thì cửa giữ nguyên đến khi bạn đóng.',
           style: TextStyle(color: Colors.white60, fontSize: 12),
         ),
-        const SizedBox(height: 6),
-        Text('Thân nhiệt gần nhất: $bodyText', style: const TextStyle(color: Colors.white, fontSize: 13)),
         Align(
           alignment: Alignment.centerRight,
           child: TextButton(

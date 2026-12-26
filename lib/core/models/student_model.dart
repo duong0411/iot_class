@@ -72,7 +72,7 @@ class StudentModel {
       rfidUid: (json['rfidUid'] ?? '').toString().trim().toUpperCase(),
       className: (json['className'] ?? '').toString(),
       faces: [
-        for (final f in (json['faces'] as List? ?? const []))
+        for (final f in (json['faces'] as List? ?? const []).take(1)) // mỗi người một ảnh đăng ký
           Float32List.sublistView(Uint8List.fromList(base64Decode(f as String))),
       ],
       lastCheckIn: DateTime.tryParse((json['lastCheckIn'] ?? '').toString()),

@@ -9,7 +9,7 @@ import '../services/node_service.dart';
 import 'student_provider.dart';
 
 class DeviceProvider extends ChangeNotifier with WidgetsBindingObserver {
-  final MqttService _mqttService = MqttService();
+  final MqttService _mqttService;
   final NodeService _nodeService = NodeService();
   StreamSubscription? _mqttSubscription;
 
@@ -23,9 +23,13 @@ class DeviceProvider extends ChangeNotifier with WidgetsBindingObserver {
   bool get isMqttConnected => _mqttService.isConnected;
 
   static const String _cacheKeyPrefix = 'classroom_cache_';
-  static const String classroomChip = 'CLASSROOM_02';
 
-  DeviceProvider() {
+  /// Mạch CLASSROOM_01 (esp32.ino) coi GPIO HIGH là BẬT nhưng relay thật kích mức thấp,
+  /// nên lệnh gửi đi và trạng thái nhận về của đèn/quạt đều phải đảo lại.
+  static String relayCommand(bool on) => on ? 'OFF' : 'ON';
+
+  /// [mqtt] chỉ thay trong test.
+  DeviceProvider({MqttService? mqtt}) : _mqttService = mqtt ?? MqttService() {
     _init();
   }
 
@@ -44,21 +48,10 @@ class DeviceProvider extends ChangeNotifier with WidgetsBindingObserver {
       classroomTemp = prefs.getDouble('${_cacheKeyPrefix}temp') ?? classroomTemp;
       classroomHumi = prefs.getDouble('${_cacheKeyPrefix}humi') ?? classroomHumi;
       classroomLightStatus = prefs.getString('${_cacheKeyPrefix}light') ?? classroomLightStatus;
-      classroomLightPercent = prefs.getInt('${_cacheKeyPrefix}light_pct') ?? classroomLightPercent;
+      classroomLightDark = prefs.getBool('${_cacheKeyPrefix}dark') ?? classroomLightDark;
       classroomFanState = prefs.getBool('${_cacheKeyPrefix}fan') ?? classroomFanState;
       classroomLedState = prefs.getBool('${_cacheKeyPrefix}led') ?? classroomLedState;
-      classroomLedMode = prefs.getString('${_cacheKeyPrefix}led_mode') ?? classroomLedMode;
-      classroomFanMode = prefs.getString('${_cacheKeyPrefix}fan_mode') ?? classroomFanMode;
-      classroomLedReason = prefs.getString('${_cacheKeyPrefix}led_reason') ?? classroomLedReason;
-      classroomFanReason = prefs.getString('${_cacheKeyPrefix}fan_reason') ?? classroomFanReason;
-      classroomGas = prefs.getBool('${_cacheKeyPrefix}gas') ?? classroomGas;
-      classroomFire = prefs.getBool('${_cacheKeyPrefix}fire') ?? classroomFire;
-      classroomDoorState = prefs.getBool('${_cacheKeyPrefix}door') ?? classroomDoorState;
-      classroomDoorAngle = prefs.getDouble('${_cacheKeyPrefix}door_angle') ?? classroomDoorAngle;
-      classroomLastUid = prefs.getString('${_cacheKeyPrefix}uid') ?? classroomLastUid;
-      if (prefs.containsKey('${_cacheKeyPrefix}body')) {
-        classroomBody = prefs.getDouble('${_cacheKeyPrefix}body');
-      }
+      classroomMode = prefs.getString('${_cacheKeyPrefix}mode') ?? classroomMode;
       final lastMs = prefs.getInt('${_cacheKeyPrefix}last_time');
       if (lastMs != null) {
         lastClassroomDataTime = DateTime.fromMillisecondsSinceEpoch(lastMs);
@@ -73,21 +66,10 @@ class DeviceProvider extends ChangeNotifier with WidgetsBindingObserver {
       await prefs.setDouble('${_cacheKeyPrefix}temp', classroomTemp);
       await prefs.setDouble('${_cacheKeyPrefix}humi', classroomHumi);
       await prefs.setString('${_cacheKeyPrefix}light', classroomLightStatus);
-      await prefs.setInt('${_cacheKeyPrefix}light_pct', classroomLightPercent);
+      await prefs.setBool('${_cacheKeyPrefix}dark', classroomLightDark);
       await prefs.setBool('${_cacheKeyPrefix}fan', classroomFanState);
       await prefs.setBool('${_cacheKeyPrefix}led', classroomLedState);
-      await prefs.setString('${_cacheKeyPrefix}led_mode', classroomLedMode);
-      await prefs.setString('${_cacheKeyPrefix}fan_mode', classroomFanMode);
-      await prefs.setString('${_cacheKeyPrefix}led_reason', classroomLedReason);
-      await prefs.setString('${_cacheKeyPrefix}fan_reason', classroomFanReason);
-      await prefs.setBool('${_cacheKeyPrefix}gas', classroomGas);
-      await prefs.setBool('${_cacheKeyPrefix}fire', classroomFire);
-      await prefs.setBool('${_cacheKeyPrefix}door', classroomDoorState);
-      await prefs.setDouble('${_cacheKeyPrefix}door_angle', classroomDoorAngle);
-      await prefs.setString('${_cacheKeyPrefix}uid', classroomLastUid);
-      if (classroomBody != null) {
-        await prefs.setDouble('${_cacheKeyPrefix}body', classroomBody!);
-      }
+      await prefs.setString('${_cacheKeyPrefix}mode', classroomMode);
       if (lastClassroomDataTime != null) {
         await prefs.setInt('${_cacheKeyPrefix}last_time', lastClassroomDataTime!.millisecondsSinceEpoch);
       }
@@ -198,25 +180,16 @@ class DeviceProvider extends ChangeNotifier with WidgetsBindingObserver {
   double classroomHumi = 0.0;
   String classroomLightStatus = 'Đang đọc';
   bool classroomLightDark = false;
-  int classroomLightPercent = 0;
   bool classroomFanState = false;
   bool classroomLedState = false;
-  String classroomLedMode = 'AUTO';
-  String classroomFanMode = 'AUTO';
-  String classroomLedReason = 'Đang chờ cảm biến quang';
-  String classroomFanReason = 'Đang chờ DHT11';
-  bool classroomGas = false;
-  bool classroomFire = false;
-  double? classroomBody;
-  String classroomLastUid = '';
-  String classroomRfidResult = '';
+  String classroomMode = 'AUTO'; // chung cho cả đèn và quạt
   bool classroomDoorState = false;
   double classroomDoorAngle = 0.0;
-  bool get isLedAuto => classroomLedMode == 'AUTO';
-  bool get isFanAuto => classroomFanMode == 'AUTO';
+  bool get isClassroomAuto => classroomMode == 'AUTO';
   StudentProvider? studentProvider;
 
   bool isClassroomDeviceOnline = false;
+  bool _boardSaidOffline = false;
   DateTime? lastClassroomDataTime;
   Timer? _classroomWatchdogTimer;
   Timer? _statusPollingTimer;
@@ -230,6 +203,7 @@ class DeviceProvider extends ChangeNotifier with WidgetsBindingObserver {
     _classroomWatchdogTimer?.cancel();
     _classroomWatchdogTimer = Timer.periodic(const Duration(seconds: 1), (_) {
       final shouldBeOnline = isMqttConnected &&
+          !_boardSaidOffline &&
           lastClassroomDataTime != null &&
           DateTime.now().difference(lastClassroomDataTime!).inSeconds <= 15;
       if (isClassroomDeviceOnline != shouldBeOnline) {
@@ -253,18 +227,24 @@ class DeviceProvider extends ChangeNotifier with WidgetsBindingObserver {
     return value.toString().toUpperCase().contains('MANUAL') ? 'MANUAL' : 'AUTO';
   }
 
+  static final _classroomTopic =
+      RegExp(r'^tele/(CLASSROOM_01|classroom_(temp|humi|light|led|fan|door|mode|rfid))/status$');
+
+  @visibleForTesting
+  void handleMessage(String topic, String payload) => _handleMqttMessage(topic, payload);
+
   void _handleMqttMessage(String topic, String payload) {
-    final topicKey = topic.toLowerCase();
-    final isClassroomTopic = topicKey.contains('classroom_02') || topicKey.contains('classroom');
-    if (isClassroomTopic) {
-      if (payload == "offline") {
+    // Trạng thái chế độ có thể do máy chủ gửi thay, nên không dùng để biết mạch còn sống.
+    if (_classroomTopic.hasMatch(topic) && topic != 'tele/classroom_mode/status') {
+      if (payload == 'offline') {
         isClassroomDeviceOnline = false;
+        _boardSaidOffline = true;
         notifyListeners();
         return;
-      } else {
-        isClassroomDeviceOnline = true;
-        lastClassroomDataTime = DateTime.now();
       }
+      _boardSaidOffline = false;
+      isClassroomDeviceOnline = true;
+      lastClassroomDataTime = DateTime.now();
     }
 
     // Handle raw LWT and Heartbeat messages for other nodes
@@ -302,83 +282,51 @@ class DeviceProvider extends ChangeNotifier with WidgetsBindingObserver {
     value ??= payload.trim();
 
     bool classroomStateChanged = false;
-    final t = topic.toLowerCase();
 
-    if (t.contains('classroom_02_temp') || t.contains('classroom_temp')) {
-      final parsed = (value is num) ? value.toDouble() : double.tryParse(value.toString());
-      if (parsed != null) {
-        classroomTemp = parsed;
+    switch (topic) {
+      case 'tele/classroom_temp/status':
+        final parsed = double.tryParse(value.toString());
+        if (parsed != null) {
+          classroomTemp = parsed;
+          classroomStateChanged = true;
+        }
+      case 'tele/classroom_humi/status':
+        final parsed = double.tryParse(value.toString());
+        if (parsed != null) {
+          classroomHumi = parsed;
+          classroomStateChanged = true;
+        }
+      case 'tele/classroom_light/status':
+        classroomLightDark = value.toString().toUpperCase().startsWith('YEU');
+        classroomLightStatus = classroomLightDark ? 'Yếu' : 'Tốt';
         classroomStateChanged = true;
-      }
-    } else if (t.contains('classroom_02_humi') || t.contains('classroom_humi')) {
-      final parsed = (value is num) ? value.toDouble() : double.tryParse(value.toString());
-      if (parsed != null) {
-        classroomHumi = parsed;
+      case 'tele/classroom_mode/status':
+        if (!_locked('mode')) {
+          classroomMode = _modeValue(value);
+          classroomStateChanged = true;
+        }
+      case 'tele/classroom_led/status':
+        if (!_locked('led')) {
+          classroomLedState = !_isOnValue(value);
+          classroomStateChanged = true;
+        }
+      case 'tele/classroom_fan/status':
+        if (!_locked('fan')) {
+          classroomFanState = !_isOnValue(value);
+          classroomStateChanged = true;
+        }
+      case 'tele/classroom_door/status':
+        if (!_locked('door')) {
+          classroomDoorAngle = double.tryParse(value.toString()) ?? 0;
+          classroomDoorState = classroomDoorAngle > 0;
+          if (!classroomDoorState) _doorHeld = false;
+          classroomStateChanged = true;
+        }
+      case 'tele/classroom_rfid/status':
+        final uid = (jsonData?['uid'] ?? value).toString();
+        // Mạch luôn mở cửa khi đọc được thẻ, rồi tự đóng sau 3 giây.
+        if (uid.isNotEmpty) studentProvider?.handleRFIDScanned(uid, doorOpened: true);
         classroomStateChanged = true;
-      }
-    } else if (t.contains('classroom_02_light') || t.contains('classroom_light')) {
-      final state = (jsonData?['state'] ?? value).toString().toUpperCase();
-      final pct = (value is num) ? value.toInt() : int.tryParse(value.toString());
-      final dark = state == 'DARK' || pct == 0;
-      classroomLightDark = dark;
-      classroomLightPercent = dark ? 0 : 1;
-      classroomLightStatus = dark ? 'Yếu' : 'Tốt';
-      classroomStateChanged = true;
-    } else if (t.contains('classroom_02_led_mode')) {
-      if (!_locked('led_mode')) {
-        classroomLedMode = _modeValue(value);
-        classroomStateChanged = true;
-      }
-    } else if (t.contains('classroom_02_fan_mode')) {
-      if (!_locked('fan_mode')) {
-        classroomFanMode = _modeValue(value);
-        classroomStateChanged = true;
-      }
-    } else if (t.contains('classroom_02_led') || t.contains('classroom_led')) {
-      if (!_locked('led')) {
-        classroomLedState = _isOnValue(value);
-        if (jsonData?['mode'] != null) classroomLedMode = _modeValue(jsonData!['mode']);
-        if (jsonData?['reason'] != null) classroomLedReason = jsonData!['reason'].toString();
-        classroomStateChanged = true;
-      }
-    } else if (t.contains('classroom_02_fan') || t.contains('classroom_fan')) {
-      if (!_locked('fan')) {
-        classroomFanState = _isOnValue(value);
-        if (jsonData?['mode'] != null) classroomFanMode = _modeValue(jsonData!['mode']);
-        if (jsonData?['reason'] != null) classroomFanReason = jsonData!['reason'].toString();
-        classroomStateChanged = true;
-      }
-    } else if (t.contains('classroom_02_door') || t.contains('classroom_door')) {
-      if (!_locked('door')) {
-        final angle = (value is num) ? value.toDouble() : double.tryParse(value.toString()) ?? 0;
-        classroomDoorAngle = angle;
-        classroomDoorState = angle > 0 || _isOnValue(value);
-        classroomStateChanged = true;
-      }
-    } else if (t.contains('classroom_02_body') || t.contains('classroom_body')) {
-      final parsed = (value is num) ? value.toDouble() : double.tryParse(value.toString());
-      if (parsed != null) {
-        classroomBody = parsed;
-        classroomStateChanged = true;
-      }
-    } else if (t.contains('classroom_02_gas') || t.contains('classroom_gas')) {
-      classroomGas = _isOnValue(value);
-      classroomStateChanged = true;
-    } else if (t.contains('classroom_02_fire') || t.contains('classroom_fire')) {
-      classroomFire = _isOnValue(value);
-      classroomStateChanged = true;
-    } else if (t.contains('classroom_02_rfid') || t.contains('classroom_rfid')) {
-      final rfidUid = (jsonData != null && jsonData['uid'] != null)
-          ? jsonData['uid'].toString()
-          : value.toString();
-      classroomLastUid = rfidUid;
-      classroomRfidResult = (jsonData?['result'] ?? '').toString();
-      final body = jsonData?['body'];
-      if (body is num) classroomBody = body.toDouble();
-      if (rfidUid.isNotEmpty && rfidUid != 'online' && studentProvider != null) {
-        studentProvider!.handleRFIDScanned(rfidUid, doorOpened: classroomRfidResult == 'OPEN');
-      }
-      classroomStateChanged = true;
     }
 
     if (classroomStateChanged) {
@@ -425,72 +373,61 @@ class DeviceProvider extends ChangeNotifier with WidgetsBindingObserver {
   }
 
   // ─── Actions: Smart Classroom ESP32 ─────────────────────────────────────
-  void setClassroomLedMode(bool auto) {
-    classroomLedMode = auto ? 'AUTO' : 'MANUAL';
-    _userActionLock['led_mode'] = DateTime.now();
-    _mqttService.publish('cmnd/${classroomChip}_led_mode/POWER', classroomLedMode, qos: MqttQos.atMostOnce);
-    _saveCachedState();
-    notifyListeners();
-  }
-
-  void setClassroomFanMode(bool auto) {
-    classroomFanMode = auto ? 'AUTO' : 'MANUAL';
-    _userActionLock['fan_mode'] = DateTime.now();
-    _mqttService.publish('cmnd/${classroomChip}_fan_mode/POWER', classroomFanMode, qos: MqttQos.atMostOnce);
+  void setClassroomMode(bool auto) {
+    classroomMode = auto ? 'AUTO' : 'MANUAL';
+    _userActionLock['mode'] = DateTime.now();
+    _mqttService.publish('cmnd/classroom_mode/POWER', classroomMode, qos: MqttQos.atMostOnce);
     _saveCachedState();
     notifyListeners();
   }
 
   void toggleClassroomLed() {
     classroomLedState = !classroomLedState;
-    classroomLedMode = 'MANUAL';
-    _userActionLock['led'] = DateTime.now();
-    _mqttService.publish(
-      'cmnd/${classroomChip}_led/POWER',
-      classroomLedState ? 'ON' : 'OFF',
-      qos: MqttQos.atMostOnce,
-    );
-    _saveCachedState();
-    notifyListeners();
+    _setRelay('led', classroomLedState);
   }
 
   void toggleClassroomFan() {
     classroomFanState = !classroomFanState;
-    classroomFanMode = 'MANUAL';
-    _userActionLock['fan'] = DateTime.now();
-    _mqttService.publish(
-      'cmnd/${classroomChip}_fan/POWER',
-      classroomFanState ? 'ON' : 'OFF',
-      qos: MqttQos.atMostOnce,
-    );
+    _setRelay('fan', classroomFanState);
+  }
+
+  void _setRelay(String device, bool on) {
+    // Bấm công tắc là điều khiển tay; ở chế độ tự động cảm biến sẽ giành lại ngay.
+    if (isClassroomAuto) setClassroomMode(false);
+    _userActionLock[device] = DateTime.now();
+    _mqttService.publish('cmnd/classroom_$device/POWER', relayCommand(on), qos: MqttQos.atMostOnce);
     _saveCachedState();
     notifyListeners();
   }
-
-  void toggleClassroomDoor() {
-    classroomDoorState = !classroomDoorState;
-    classroomDoorAngle = classroomDoorState ? 90.0 : 0.0;
-    _userActionLock['door'] = DateTime.now();
-    _mqttService.publish('cmnd/${classroomChip}_door/POWER', classroomDoorState ? 'OPEN' : 'CLOSE', qos: MqttQos.atMostOnce);
-    _saveCachedState();
-    notifyListeners();
-  }
-
 
   Timer? _doorTimer;
 
-  /// Mở cửa sau khi nhận diện khuôn mặt rồi tự đóng sau 5 giây, giống lúc quẹt thẻ.
+  /// Cửa được mở bằng nút trong app: giữ nguyên cho đến khi có người đóng.
+  bool _doorHeld = false;
+
+  void toggleClassroomDoor() {
+    _doorTimer?.cancel();
+    _doorHeld = !classroomDoorState;
+    _setDoor(!classroomDoorState);
+  }
+
+  void _setDoor(bool open) {
+    classroomDoorState = open;
+    classroomDoorAngle = open ? 90 : 0;
+    _userActionLock['door'] = DateTime.now();
+    _mqttService.publish('cmnd/classroom_door/POWER', open ? 'ON' : 'OFF', qos: MqttQos.atMostOnce);
+    notifyListeners();
+  }
+
+  /// Mở cửa sau khi nhận diện khuôn mặt rồi tự đóng sau 5 giây.
   /// Trả về false khi mạch đang mất kết nối: không xếp hàng lệnh mở cửa để tránh cửa tự mở về sau.
   bool openDoorForAttendance() {
     if (!isMqttConnected || !isClassroomDeviceOnline) return false;
-    // Cửa đang được mở sẵn bằng tay thì giữ nguyên, không tự đóng.
-    if (classroomDoorState && _doorTimer == null) return true;
-    if (!classroomDoorState) toggleClassroomDoor();
+    if (_doorHeld) return true;
+    // Luôn gửi lệnh mở và lệnh đóng: lệnh mở làm mạch bỏ hẹn giờ tự đóng của lượt quẹt thẻ.
+    _setDoor(true);
     _doorTimer?.cancel();
-    _doorTimer = Timer(const Duration(seconds: 5), () {
-      _doorTimer = null;
-      if (classroomDoorState) toggleClassroomDoor();
-    });
+    _doorTimer = Timer(const Duration(seconds: 5), () => _setDoor(false));
     return true;
   }
 

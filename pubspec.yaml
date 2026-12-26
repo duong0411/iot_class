@@ -2,7 +2,7 @@ name: alot
 description: "AloT - Smart Home IoT Control App"
 publish_to: 'none'
 
-version: 1.0.0+1
+version: 1.1.0+2
 
 environment:
   sdk: ^3.12.2
@@ -20,8 +20,6 @@ dependencies:
   fl_chart: ^0.69.0
   animated_toggle_switch: ^0.8.5
   mqtt_client: ^10.11.11
-  flutter_local_notifications: ^19.5.0
-  flutter_background_service: ^5.1.0
   file_picker: 10.0.0
   http_parser: ^4.0.2
   hooks: ^2.2.0

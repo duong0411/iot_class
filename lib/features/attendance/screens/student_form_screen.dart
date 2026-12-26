@@ -65,11 +65,11 @@ class _StudentFormScreenState extends State<StudentFormScreen> {
 
   Future<void> _scanFace() async {
     final name = _name.text.trim();
-    final faces = await Navigator.push<List<Float32List>>(
+    final face = await Navigator.push<Float32List>(
       context,
       MaterialPageRoute(builder: (_) => FaceEnrollScreen(name: name.isEmpty ? 'Học sinh mới' : name, studentId: widget.student?.id)),
     );
-    if (faces != null && mounted) setState(() => _faces = faces);
+    if (face != null && mounted) setState(() => _faces = [face]);
   }
 
   Future<void> _save() async {

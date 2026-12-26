@@ -52,9 +52,7 @@ class _HomeScreenState extends State<HomeScreen> {
                 context, MaterialPageRoute(builder: (_) => StudentFormScreen(cardUid: scan.uid))),
           ));
     } else {
-      showMessage(context, scan.doorOpened
-          ? '${s.name} đã điểm danh bằng thẻ'
-          : '${s.name} đã điểm danh. Cửa chưa mở vì chưa đo được thân nhiệt phù hợp.');
+      showMessage(context, '${s.name} đã điểm danh bằng thẻ');
     }
   }
 
