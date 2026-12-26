@@ -117,7 +117,7 @@ class _StudentFormScreenState extends State<StudentFormScreen> {
       body: Form(
         key: _form,
         child: ListView(
-          padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
+          padding: const EdgeInsets.fromLTRB(16, 16, 16, 24),
           children: [
             TextFormField(
               controller: _name,
@@ -127,7 +127,7 @@ class _StudentFormScreenState extends State<StudentFormScreen> {
               decoration: const InputDecoration(labelText: 'Họ và tên'),
               validator: (v) => (v ?? '').trim().isEmpty ? 'Vui lòng nhập họ và tên' : null,
             ),
-            const SizedBox(height: 12),
+            const SizedBox(height: 20),
             Row(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [

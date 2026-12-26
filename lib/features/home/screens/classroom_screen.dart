@@ -13,6 +13,8 @@ class ClassroomScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     final device = Provider.of<DeviceProvider>(context);
     final students = Provider.of<StudentProvider>(context);
+    final online = device.isMqttConnected && device.isClassroomDeviceOnline;
+    final noData = device.lastClassroomDataTime == null;
     final alarm = device.classroomGas || device.classroomFire;
 
     return Scaffold(
@@ -59,9 +61,9 @@ class ClassroomScreen extends StatelessWidget {
             const _SectionTitle('Môi trường'),
             Row(
               children: [
-                _sensor('Nhiệt độ', '${device.classroomTemp.toStringAsFixed(1)}°C', Icons.thermostat, Colors.orangeAccent),
+                _sensor('Nhiệt độ', noData ? '--' : '${device.classroomTemp.toStringAsFixed(1)}°C', Icons.thermostat, Colors.orangeAccent),
                 const SizedBox(width: 10),
-                _sensor('Độ ẩm', '${device.classroomHumi.toStringAsFixed(0)}%', Icons.water_drop, Colors.lightBlueAccent),
+                _sensor('Độ ẩm', noData ? '--' : '${device.classroomHumi.toStringAsFixed(0)}%', Icons.water_drop, Colors.lightBlueAccent),
               ],
             ),
             const SizedBox(height: 10),
@@ -69,7 +71,7 @@ class ClassroomScreen extends StatelessWidget {
               children: [
                 _sensor(
                   'Ánh sáng',
-                  device.classroomLightStatus,
+                  noData ? '--' : device.classroomLightStatus,
                   device.classroomLightDark ? Icons.nightlight : Icons.wb_sunny,
                   device.classroomLightDark ? Colors.blueGrey : Colors.amber,
                 ),
@@ -85,9 +87,9 @@ class ClassroomScreen extends StatelessWidget {
             const SizedBox(height: 10),
             Row(
               children: [
-                _sensor('CO2', device.classroomGas ? 'Cảnh báo' : 'An toàn', Icons.cloud, device.classroomGas ? Colors.redAccent : Colors.greenAccent),
+                _sensor('CO2', device.classroomGas ? 'Cảnh báo' : (online ? 'An toàn' : 'Chưa rõ'), Icons.cloud, device.classroomGas ? Colors.redAccent : (online ? Colors.greenAccent : Colors.blueGrey)),
                 const SizedBox(width: 10),
-                _sensor('Cháy', device.classroomFire ? 'Cảnh báo' : 'An toàn', Icons.local_fire_department, device.classroomFire ? Colors.deepOrange : Colors.greenAccent),
+                _sensor('Cháy', device.classroomFire ? 'Cảnh báo' : (online ? 'An toàn' : 'Chưa rõ'), Icons.local_fire_department, device.classroomFire ? Colors.deepOrange : (online ? Colors.greenAccent : Colors.blueGrey)),
               ],
             ),
             const SizedBox(height: 18),

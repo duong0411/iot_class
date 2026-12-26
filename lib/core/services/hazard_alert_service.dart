@@ -63,7 +63,7 @@ class HazardAlertService {
         initialNotificationTitle: 'Lớp học thông minh',
         initialNotificationContent: 'Đang giám sát cháy và CO2',
         foregroundServiceNotificationId: 880,
-        foregroundServiceTypes: [AndroidForegroundType.dataSync],
+        foregroundServiceTypes: [AndroidForegroundType.specialUse],
       ),
       iosConfiguration: IosConfiguration(
         autoStart: true,

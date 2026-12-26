@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:math';
 import 'package:flutter/foundation.dart';
 import 'package:mqtt_client/mqtt_client.dart';
 import 'package:mqtt_client/mqtt_server_client.dart';
@@ -34,7 +35,8 @@ class MqttService extends ChangeNotifier {
       return true;
     }
 
-    _persistentClientId ??= 'flutter_app_client';
+    // Mỗi máy một mã riêng; trùng mã thì broker ngắt máy kết nối trước.
+    _persistentClientId ??= 'classroom_app_${Random.secure().nextInt(1 << 32).toRadixString(16)}';
 
     if (_client != null) {
       try {
