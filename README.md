@@ -33,3 +33,12 @@ hoặc kéo xuống để làm mới. Backend tự ghi lượt quẹt thẻ nh�
 
 Kiểm tra: `flutter test`, `node backend/test_attendance.js`,
 `flutter test integration_test/face_engine_test.dart -d <thiết bị>`.
+
+## Model AI
+
+Model không nằm trong git. Máy mới clone từ repo private (hoặc mất file sau khi đổi nhánh) lấy lại bằng Git Bash:
+
+```bash
+git fetch origin 48204c956098b07723c5b8a0d84bed062dc392ba
+git restore --source=48204c956098b07723c5b8a0d84bed062dc392ba -- assets/models
+```

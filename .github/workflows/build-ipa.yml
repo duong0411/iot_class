@@ -14,6 +14,10 @@ concurrency:
   group: ipa-${{ github.ref }}
   cancel-in-progress: true
 
+# Model AI không nằm trong git nữa: lấy lại từ commit cũ còn giữ chúng.
+env:
+  MODELS_COMMIT: 48204c956098b07723c5b8a0d84bed062dc392ba
+
 jobs:
   build-ios:
     name: iOS IPA (unsigned)
@@ -21,6 +25,12 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+
+      - name: Fetch face models
+        run: |
+          git fetch --depth=1 origin "$MODELS_COMMIT"
+          git checkout "$MODELS_COMMIT" -- assets/models
+          ls -l assets/models
 
       - name: Set up Flutter
         uses: subosito/flutter-action@v2

@@ -14,12 +14,22 @@ concurrency:
   group: mobile-${{ github.ref }}
   cancel-in-progress: true
 
+# Model AI không nằm trong git nữa: lấy lại từ commit cũ còn giữ chúng.
+env:
+  MODELS_COMMIT: 48204c956098b07723c5b8a0d84bed062dc392ba
+
 jobs:
   build-android:
     name: Android APK
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+
+      - name: Fetch face models
+        run: |
+          git fetch --depth=1 origin "$MODELS_COMMIT"
+          git checkout "$MODELS_COMMIT" -- assets/models
+          ls -l assets/models
 
       - uses: actions/setup-java@v4
         with:
@@ -46,6 +56,12 @@ jobs:
     runs-on: macos-latest
     steps:
       - uses: actions/checkout@v4
+
+      - name: Fetch face models
+        run: |
+          git fetch --depth=1 origin "$MODELS_COMMIT"
+          git checkout "$MODELS_COMMIT" -- assets/models
+          ls -l assets/models
 
       - uses: subosito/flutter-action@v2
         with:
