@@ -1,15 +1,12 @@
-import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../../../core/models/attendance_log.dart';
-import '../../../core/models/student_model.dart';
-import '../../../core/providers/auth_provider.dart';
 import '../../../core/providers/device_provider.dart';
 import '../../../core/providers/student_provider.dart';
-import '../../../core/services/attendance_service.dart';
 import '../../../core/theme/app_theme.dart';
-import '../../auth/screens/login_screen.dart';
+import '../../auth/sign_out.dart';
 import '../widgets/attendance_ui.dart';
+import '../widgets/history.dart';
 import 'face_checkin_screen.dart';
 import 'student_form_screen.dart';
 
@@ -34,22 +31,29 @@ class _AttendanceScreenState extends State<AttendanceScreen> {
       appBar: AppBar(
         title: const Text('Điểm danh'),
         actions: [
-          if (p.logs.isNotEmpty)
-            PopupMenuButton<int>(
-              tooltip: 'Thêm',
-              color: AppTheme.bgCard,
-              onSelected: (_) async {
-                final ok = await confirmAction(context,
-                    title: 'Xóa lịch sử điểm danh?',
-                    body: 'Toàn bộ lịch sử trên điện thoại này sẽ bị xóa. Dữ liệu đã gửi về máy chủ vẫn còn.',
-                    action: 'Xóa lịch sử');
-                if (ok) await p.clearAttendanceLogs();
-              },
-              itemBuilder: (_) => const [PopupMenuItem(value: 0, child: Text('Xóa lịch sử', style: TextStyle(color: Colors.white)))],
-            ),
+          PopupMenuButton<int>(
+            tooltip: 'Thêm',
+            color: AppTheme.bgCard,
+            onSelected: (v) async {
+              if (v == 1) return signOut(context);
+              final ok = await confirmAction(context,
+                  title: 'Xóa lịch sử điểm danh?',
+                  body: 'Toàn bộ lịch sử trên điện thoại này sẽ bị xóa. Các điện thoại khác và máy chủ vẫn còn.',
+                  action: 'Xóa lịch sử');
+              if (ok) await p.clearAttendanceLogs();
+            },
+            itemBuilder: (_) => [
+              if (p.logs.isNotEmpty)
+                const PopupMenuItem(value: 0, child: Text('Xóa lịch sử', style: TextStyle(color: Colors.white))),
+              const PopupMenuItem(value: 1, child: Text('Đăng xuất', style: TextStyle(color: Colors.white))),
+            ],
+          ),
         ],
       ),
-      body: CustomScrollView(
+      body: RefreshIndicator(
+        onRefresh: p.syncLogs,
+        child: CustomScrollView(
+        physics: const AlwaysScrollableScrollPhysics(),
         slivers: [
           SliverPadding(
             padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
@@ -80,28 +84,9 @@ class _AttendanceScreenState extends State<AttendanceScreen> {
               ),
             )
           else
-            SliverPadding(
-              padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
-              sliver: SliverList.builder(
-                itemCount: logs.length,
-                itemBuilder: (_, i) {
-                  final newDay = i == 0 || !isSameDay(logs[i].timestamp, logs[i - 1].timestamp);
-                  return Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      if (newDay)
-                        Padding(
-                          padding: const EdgeInsets.only(top: 12, bottom: 6),
-                          child: Text(formatDay(logs[i].timestamp),
-                              style: const TextStyle(color: AppTheme.textSecondary, fontWeight: FontWeight.w600)),
-                        ),
-                      _logTile(logs[i]),
-                    ],
-                  );
-                },
-              ),
-            ),
+            HistorySliver(logs: logs, service: p.service),
         ],
+      ),
       ),
     );
   }
@@ -198,14 +183,10 @@ class _AttendanceScreenState extends State<AttendanceScreen> {
         icon: Icons.lock_clock_outlined,
         color: AppTheme.warning,
         title: 'Phiên đăng nhập đã hết hạn',
-        body: 'Đăng nhập lại để gửi điểm danh về máy chủ.',
+        body: 'Đăng nhập lại để đồng bộ lịch sử điểm danh.',
         actions: [
           TextButton(
-            onPressed: () async {
-              await context.read<AuthProvider>().logout();
-              if (!mounted) return;
-              Navigator.pushAndRemoveUntil(context, MaterialPageRoute(builder: (_) => const LoginScreen()), (_) => false);
-            },
+            onPressed: () => signOut(context, ask: false),
             child: const Text('Đăng nhập lại', style: TextStyle(color: AppTheme.secondary)),
           ),
         ],
@@ -250,96 +231,5 @@ class _AttendanceScreenState extends State<AttendanceScreen> {
         selectedColor: AppTheme.primary,
         side: BorderSide.none,
         onSelected: (_) => setState(() => _filter = value),
-      );
-
-  String _doorText(AttendanceLog l) => switch (l.doorOpened) { true => ', cửa đã mở', false => ', cửa không mở', null => '' };
-
-  Widget _logTile(AttendanceLog l) => Card(
-        margin: const EdgeInsets.only(bottom: 8),
-        clipBehavior: Clip.antiAlias,
-        child: ListTile(
-          onTap: () => _showDetail(l),
-          leading: Icon(l.method.icon, color: AppTheme.secondary, size: 28),
-          title: Text(l.studentName, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w600)),
-          subtitle: Text('${l.method.label}${_doorText(l)}', style: const TextStyle(color: AppTheme.textSecondary)),
-          trailing: Text(formatTime(l.timestamp), style: const TextStyle(color: Colors.white, fontSize: 16)),
-        ),
-      );
-
-  void _showDetail(AttendanceLog l) {
-    final service = context.read<StudentProvider>().service;
-    showModalBottomSheet<void>(
-      context: context,
-      backgroundColor: AppTheme.bgCard,
-      showDragHandle: true,
-      isScrollControlled: true,
-      builder: (_) => SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(20, 0, 20, 24),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              if (l.hasPhoto) ...[_CheckInPhoto(log: l, service: service), const SizedBox(height: 16)],
-              Text(l.studentName,
-                  textAlign: TextAlign.center,
-                  style: const TextStyle(color: Colors.white, fontSize: 20, fontWeight: FontWeight.bold)),
-              const SizedBox(height: 6),
-              for (final line in [
-                [l.className, l.studentCode].where((x) => x.isNotEmpty).join(', '),
-                '${formatDay(l.timestamp)} lúc ${formatTime(l.timestamp)}',
-                '${l.method.label}${_doorText(l)}',
-                if (!l.synced) 'Đang chờ gửi về máy chủ',
-              ])
-                if (line.isNotEmpty)
-                  Padding(
-                    padding: const EdgeInsets.only(top: 2),
-                    child: Text(line, textAlign: TextAlign.center, style: const TextStyle(color: AppTheme.textSecondary)),
-                  ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-/// Ảnh lúc điểm danh: lấy từ máy nếu chưa gửi xong, ngược lại tải từ máy chủ.
-class _CheckInPhoto extends StatefulWidget {
-  final AttendanceLog log;
-  final AttendanceService service;
-  const _CheckInPhoto({required this.log, required this.service});
-
-  @override
-  State<_CheckInPhoto> createState() => _CheckInPhotoState();
-}
-
-class _CheckInPhotoState extends State<_CheckInPhoto> {
-  late final Future<(File?, Map<String, String>?)> _source = () async {
-    final file = await widget.service.pendingPhoto(widget.log.id);
-    return (file, file == null ? await widget.service.authHeaders() : null);
-  }();
-
-  Widget _fallback(BuildContext _, Object _, StackTrace? _) => const Center(
-      child: Text('Chưa tải được ảnh', style: TextStyle(color: AppTheme.textSecondary)));
-
-  @override
-  Widget build(BuildContext context) => ClipRRect(
-        borderRadius: BorderRadius.circular(16),
-        child: Container(
-          height: 280,
-          width: double.infinity,
-          color: AppTheme.bgCardLight,
-          child: FutureBuilder(
-            future: _source,
-            builder: (context, snap) {
-              if (!snap.hasData) return const Center(child: CircularProgressIndicator());
-              final (file, headers) = snap.data!;
-              return file != null
-                  ? Image.file(file, fit: BoxFit.contain, errorBuilder: _fallback)
-                  : Image.network(widget.service.photoUrl(widget.log),
-                      headers: headers, fit: BoxFit.contain, errorBuilder: _fallback);
-            },
-          ),
-        ),
       );
 }

@@ -12,6 +12,12 @@ class StudentModel {
   final List<Float32List> faces;
   final DateTime? lastCheckIn;
 
+  /// Tài khoản có email trong danh sách này được xem lịch sử của học sinh.
+  final List<String> parentEmails;
+
+  /// Thông tin (trừ khuôn mặt) đã có trên máy chủ hay chưa.
+  final bool synced;
+
   const StudentModel({
     required this.id,
     required this.name,
@@ -20,6 +26,8 @@ class StudentModel {
     this.className = '',
     this.faces = const [],
     this.lastCheckIn,
+    this.parentEmails = const [],
+    this.synced = false,
   });
 
   bool get hasCard => rfidUid.isNotEmpty;
@@ -42,17 +50,29 @@ class StudentModel {
     String? className,
     List<Float32List>? faces,
     DateTime? lastCheckIn,
+    List<String>? parentEmails,
+    bool? synced,
+    String? id,
   }) {
     return StudentModel(
-      id: id,
+      id: id ?? this.id,
       name: name ?? this.name,
       studentCode: studentCode ?? this.studentCode,
       rfidUid: rfidUid ?? this.rfidUid,
       className: className ?? this.className,
       faces: faces ?? this.faces,
       lastCheckIn: lastCheckIn ?? this.lastCheckIn,
+      parentEmails: parentEmails ?? this.parentEmails,
+      synced: synced ?? this.synced,
     );
   }
+
+  bool sameInfo(StudentModel o) =>
+      name == o.name &&
+      studentCode == o.studentCode &&
+      className == o.className &&
+      rfidUid == o.rfidUid &&
+      parentEmails.join(',') == o.parentEmails.join(',');
 
   Map<String, dynamic> toJson() => {
         'id': id,
@@ -62,6 +82,8 @@ class StudentModel {
         'className': className,
         'faces': [for (final f in faces) base64Encode(f.buffer.asUint8List(f.offsetInBytes, f.lengthInBytes))],
         'lastCheckIn': lastCheckIn?.toIso8601String(),
+        'parentEmails': parentEmails,
+        'synced': synced,
       };
 
   factory StudentModel.fromJson(Map<String, dynamic> json) {
@@ -76,6 +98,8 @@ class StudentModel {
           Float32List.sublistView(Uint8List.fromList(base64Decode(f as String))),
       ],
       lastCheckIn: DateTime.tryParse((json['lastCheckIn'] ?? '').toString()),
+      parentEmails: [for (final e in (json['parentEmails'] as List? ?? const [])) e.toString()],
+      synced: json['synced'] == true,
     );
   }
 

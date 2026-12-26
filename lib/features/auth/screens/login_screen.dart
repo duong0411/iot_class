@@ -8,7 +8,7 @@ import '../widgets/gradient_button.dart';
 import '../widgets/custom_text_field.dart';
 import 'register_screen.dart';
 import 'forgot_password_screen.dart';
-import '../../home/screens/home_screen.dart';
+import '../../home/screens/role_gate.dart';
 
 class LoginScreen extends StatefulWidget {
   const LoginScreen({super.key});
@@ -44,7 +44,7 @@ class _LoginScreenState extends State<LoginScreen> {
     if (success) {
       Navigator.of(context).pushReplacement(
         PageRouteBuilder(
-          pageBuilder: (_, __, ___) => const HomeScreen(),
+          pageBuilder: (_, __, ___) => const RoleGate(),
           transitionDuration: const Duration(milliseconds: 600),
           transitionsBuilder: (_, animation, __, child) => SlideTransition(
             position: Tween<Offset>(

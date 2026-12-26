@@ -18,6 +18,7 @@ import 'package:alot/features/attendance/screens/face_enroll_screen.dart';
 import 'package:alot/features/attendance/screens/student_form_screen.dart';
 import 'package:alot/features/attendance/screens/students_screen.dart';
 import 'package:alot/features/home/screens/classroom_screen.dart';
+import 'package:alot/features/home/screens/role_gate.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mqtt_client/mqtt_client.dart';
@@ -28,6 +29,35 @@ class FakeService extends AttendanceService {
   UploadResult result = UploadResult.done;
   final uploads = <AttendanceLog>[];
   final photos = <String>{};
+  List<AttendanceLog> server = [];
+  String? account = 'u1';
+  List<StudentModel> roster = [];
+  ClassroomAccount? role = const ClassroomAccount(isAdmin: true);
+  @override
+  Future<(UploadResult, ClassroomAccount?)> fetchAccount() async =>
+      (result, result == UploadResult.done ? role : null);
+  @override
+  Future<(UploadResult, List<StudentModel>)> fetchStudents() async => (result, [...roster]);
+  @override
+  Future<(UploadResult, StudentModel?)> saveStudent(StudentModel s) async {
+    if (result != UploadResult.done) return (result, null);
+    final holder = roster.where((r) => r.id != s.id && s.hasCard && r.rfidUid == s.rfidUid).firstOrNull;
+    if (holder != null) return (UploadResult.retry, holder);
+    roster = [for (final r in roster) if (r.id != s.id) r, s.copyWith(faces: const [], synced: true)];
+    return (result, null);
+  }
+
+  @override
+  Future<UploadResult> deleteStudent(String id) async {
+    if (result == UploadResult.done) roster = [for (final r in roster) if (r.id != id) r];
+    return result;
+  }
+
+  @override
+  Future<String?> accountId() async => account;
+  @override
+  Future<(UploadResult, List<AttendanceLog>)> fetch(DateTime since) async =>
+      (result, result == UploadResult.done ? [...server] : <AttendanceLog>[]);
   @override
   Future<void> savePhoto(String id, List<int> jpeg) async => photos.add(id);
   @override
@@ -124,7 +154,7 @@ void main() {
     SharedPreferences.setMockInitialValues({});
     service = FakeService();
     device = FakeDevice();
-    students = StudentProvider(service: service);
+    students = StudentProvider(service: service)..active = true;
     await students.ready;
   });
   tearDown(() => students.dispose());
@@ -192,6 +222,156 @@ void main() {
     await students.syncLogs();
     expect(students.pendingUploads, 0);
     expect(service.uploads.single.hasPhoto, true);
+  });
+
+  test('đồng bộ: nhận lượt từ máy khác, không trùng, xóa rồi không tải lại, tách tài khoản', () async {
+    AttendanceLog remote(String id, DateTime at, {CheckInMethod m = CheckInMethod.card, String uid = 'AA', String name = 'An'}) =>
+        AttendanceLog.fromJson({
+          'id': id, 'studentName': name, 'rfidUid': uid, 'method': m == CheckInMethod.face ? 'face' : 'rfid',
+          'timestamp': at.toUtc().toIso8601String(), 'doorOpened': true, 'hasPhoto': m == CheckInMethod.face, 'synced': true,
+        });
+    await students.saveStudent(name: 'An', rfidUid: 'AA');
+    await students.saveStudent(name: 'Bình');
+    await students.handleRFIDScanned('AA', doorOpened: true);
+    await pumpEventQueue();
+    await students.syncLogs();
+    final now = DateTime.now();
+    service.server = [
+      remote('other_same_scan', now.subtract(const Duration(seconds: 1))), // cùng lượt quẹt, máy khác ghi
+      remote('other_face', now, m: CheckInMethod.face, uid: '', name: 'Bình'),
+      remote('other_old', now.subtract(const Duration(days: 2))),
+    ];
+    await students.syncLogs();
+    await students.syncLogs();
+    expect(students.logs, hasLength(3));
+    expect(students.logs.last.id, 'other_old');
+    expect(students.logs.every((l) => !l.timestamp.isUtc), true);
+    expect(students.presentCount, 2); // Bình điểm danh ở máy khác vẫn tính có mặt
+    expect(service.uploads, hasLength(1)); // không gửi ngược lượt tải về
+
+    await students.clearAttendanceLogs();
+    await students.syncLogs();
+    expect(students.logs, isEmpty);
+
+    service.server = [remote('after_clear', DateTime.now().add(const Duration(seconds: 1)))];
+    await students.syncLogs();
+    expect(students.logs.single.id, 'after_clear');
+    service
+      ..account = 'u2'
+      ..server = [];
+    await students.syncLogs();
+    expect(students.logs, isEmpty);
+
+    service.result = UploadResult.signInRequired;
+    await students.syncLogs();
+    expect(students.signInRequired, true);
+  });
+
+  test('danh sách học sinh dùng chung giữa các máy quản lý', () async {
+    final f = unit(1);
+    await students.saveStudent(name: 'An', rfidUid: 'AA', faces: [f], parentEmails: ['me@x.vn']);
+    await pumpEventQueue();
+    expect(service.roster.single.parentEmails, ['me@x.vn']);
+    expect(service.roster.single.hasFace, false); // khuôn mặt không rời máy
+    expect(students.students.single.synced, true);
+
+    // Máy khác sửa An và thêm Bình; khuôn mặt của An trên máy này vẫn còn.
+    final id = students.students.single.id;
+    service.roster = [
+      service.roster.single.copyWith(className: '10A1'),
+      const StudentModel(id: 'b', name: 'Bình', synced: true),
+    ];
+    await students.syncLogs();
+    expect(students.byId(id)!.className, '10A1');
+    expect(students.byId(id)!.hasFace, true);
+    expect(students.byId('b'), isNotNull);
+
+    // Máy khác xóa Bình; máy này xóa An lúc mất mạng rồi có mạng lại.
+    service.roster.removeWhere((s) => s.id == 'b');
+    await students.syncLogs();
+    expect(students.byId('b'), isNull);
+    service.result = UploadResult.retry;
+    await students.deleteStudent(id);
+    await pumpEventQueue();
+    service.result = UploadResult.done;
+    await students.syncLogs();
+    expect(service.roster, isEmpty);
+    expect(students.students, isEmpty);
+
+    // Cùng học sinh đã được đăng ký trên máy khác: gộp, giữ khuôn mặt của máy này.
+    service.roster = [const StudentModel(id: 'srv', name: 'Chi', rfidUid: 'CC', synced: true)];
+    await students.saveStudent(name: 'chi', rfidUid: 'CC', faces: [f]);
+    await pumpEventQueue();
+    await students.syncLogs();
+    expect(students.students.single.id, 'srv');
+    expect(students.students.single.hasFace, true);
+  });
+
+  test('tài khoản không phải quản lý thì máy không đồng bộ gì', () async {
+    students.active = false;
+    service.server = [AttendanceLog(id: 'x', studentName: 'An', timestamp: DateTime.now(), synced: true)];
+    await students.saveStudent(name: 'An');
+    await students.syncLogs();
+    expect(students.logs, isEmpty);
+    expect(service.roster, isEmpty);
+  });
+
+  testWidgets('phụ huynh: chỉ thấy con mình, không có điều khiển lớp; admin vào màn quản lý', (t) async {
+    final now = DateTime.now();
+    AttendanceLog log(String id, String sid, String name, {CheckInMethod m = CheckInMethod.card}) =>
+        AttendanceLog(id: id, studentId: sid, studentName: name, method: m, timestamp: now, doorOpened: true, synced: true);
+    Widget gate(Key k) => app(RoleGate(key: k, service: service, admin: const Text('màn quản lý')));
+    t.view.physicalSize = const Size(320, 900);
+    t.view.devicePixelRatio = 1;
+    t.platformDispatcher.textScaleFactorTestValue = 1.3;
+    addTearDown(t.view.reset);
+    addTearDown(t.platformDispatcher.clearTextScaleFactorTestValue);
+
+    service
+      ..role = const ClassroomAccount(isAdmin: false, children: [
+        StudentModel(id: 's1', name: 'Nguyễn Hoàng Phương An', className: '10A1'),
+        StudentModel(id: 's2', name: 'Bình'),
+      ])
+      ..server = [log('l1', 's1', 'Nguyễn Hoàng Phương An'), log('l2', 's2', 'Bình')];
+    await t.pumpWidget(gate(const Key('1')));
+    await settle(t, () async {});
+    expect(t.takeException(), isNull);
+    expect(find.text('Điểm danh của con'), findsOneWidget);
+    expect(find.textContaining('Đến lớp lúc'), findsNWidgets(2));
+    expect(find.byType(Switch), findsNothing);
+    await t.tap(find.widgetWithText(ChoiceChip, 'Bình'));
+    await t.pump();
+    expect(find.text('Nguyễn Hoàng Phương An'), findsNWidgets(2)); // thẻ của em và nút lọc, không còn trong lịch sử
+
+    // Chưa liên kết
+    service
+      ..account = 'u3'
+      ..role = const ClassroomAccount(isAdmin: false)
+      ..server = [];
+    await t.pumpWidget(gate(const Key('2')));
+    await settle(t, () async {});
+    expect(find.text('Chưa liên kết với học sinh'), findsOneWidget);
+
+    // Lần đầu mà mất mạng: không đoán vai trò
+    service
+      ..account = 'u4'
+      ..result = UploadResult.retry;
+    await t.pumpWidget(gate(const Key('3')));
+    await settle(t, () async {});
+    expect(find.text('màn quản lý'), findsNothing);
+    service
+      ..result = UploadResult.done
+      ..role = const ClassroomAccount(isAdmin: true);
+    await t.tap(find.text('Thử lại'));
+    await settle(t, () async {});
+    expect(find.text('màn quản lý'), findsOneWidget);
+
+    // Đã nhớ vai trò thì mở được khi mất mạng
+    service.result = UploadResult.retry;
+    await t.pumpWidget(gate(const Key('4')));
+    await settle(t, () async {});
+    expect(find.text('màn quản lý'), findsOneWidget);
+    await t.pumpWidget(const SizedBox());
   });
 
   testWidgets('quét mặt: hai khung liên tiếp mới mở cửa, không ghi trùng', (t) async {
@@ -297,6 +477,14 @@ void main() {
     await t.pump();
     expect(find.text('Vui lòng nhập họ và tên'), findsOneWidget);
     await t.enterText(find.byType(TextFormField).first, 'Lê Chi');
+    await t.enterText(find.byType(TextFormField).at(3), 'sai');
+    await t.tap(find.text('Lưu học sinh'));
+    await t.pump();
+    expect(find.text('Email chưa đúng'), findsOneWidget);
+    await t.enterText(find.byType(TextFormField).at(3), 'Me@x.vn, bo@x.vn');
+    await t.pump(const Duration(seconds: 1));
+    await t.ensureVisible(find.text('Đăng ký thẻ'));
+    await t.pump(const Duration(seconds: 1));
     await t.tap(find.text('Đăng ký thẻ'));
     await t.pump();
     expect(find.text('Hãy chạm thẻ vào đầu đọc ở cửa lớp'), findsOneWidget);
@@ -305,6 +493,7 @@ void main() {
     expect(find.text('Đã đăng ký, mã 0A0B0C0D'), findsOneWidget);
     await settle(t, () => t.tap(find.text('Lưu học sinh')));
     expect(students.byCard('0a0b0c0d')!.name, 'Lê Chi');
+    expect(students.byCard('0a0b0c0d')!.parentEmails, ['me@x.vn', 'bo@x.vn']);
   });
 
   for (final size in [const Size(320, 568), const Size(412, 915)]) {

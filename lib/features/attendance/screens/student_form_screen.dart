@@ -25,6 +25,7 @@ class _StudentFormScreenState extends State<StudentFormScreen> {
   late final _name = TextEditingController(text: widget.student?.name);
   late final _class = TextEditingController(text: widget.student?.className);
   late final _code = TextEditingController(text: widget.student?.studentCode);
+  late final _parents = TextEditingController(text: widget.student?.parentEmails.join(', '));
   late String _card = widget.cardUid ?? widget.student?.rfidUid ?? '';
   late List<Float32List> _faces = widget.student?.faces ?? const [];
   StreamSubscription<CardScan>? _scan;
@@ -36,8 +37,12 @@ class _StudentFormScreenState extends State<StudentFormScreen> {
     _name.dispose();
     _class.dispose();
     _code.dispose();
+    _parents.dispose();
     super.dispose();
   }
+
+  static List<String> _emails(String v) =>
+      {for (final e in v.toLowerCase().split(RegExp(r'[\s,;]+'))) if (e.isNotEmpty) e}.toList();
 
   void _waitForCard() {
     if (!context.read<DeviceProvider>().isClassroomDeviceOnline) {
@@ -82,6 +87,7 @@ class _StudentFormScreenState extends State<StudentFormScreen> {
           studentCode: _code.text,
           rfidUid: _card,
           faces: _faces,
+          parentEmails: _emails(_parents.text),
         );
     if (!mounted) return;
     setState(() => _saving = false);
@@ -148,6 +154,24 @@ class _StudentFormScreenState extends State<StudentFormScreen> {
                   ),
                 ),
               ],
+            ),
+            const SizedBox(height: 20),
+            TextFormField(
+              controller: _parents,
+              keyboardType: TextInputType.emailAddress,
+              autocorrect: false,
+              style: const TextStyle(color: Colors.white),
+              decoration: const InputDecoration(
+                labelText: 'Email phụ huynh',
+                helperText: 'Tài khoản dùng email này sẽ xem được lịch sử của học sinh. Nhiều email thì cách nhau bằng dấu phẩy.',
+                helperMaxLines: 3,
+                helperStyle: TextStyle(color: AppTheme.textMuted),
+              ),
+              validator: (v) {
+                final list = _emails(v ?? '');
+                if (list.length > 6) return 'Tối đa 6 email';
+                return list.every((e) => RegExp(r'^[^@]+@[^@]+\.[^@]+$').hasMatch(e)) ? null : 'Email chưa đúng';
+              },
             ),
             const SizedBox(height: 24),
             const Text('Cách điểm danh', style: TextStyle(color: Colors.white, fontSize: 17, fontWeight: FontWeight.w600)),

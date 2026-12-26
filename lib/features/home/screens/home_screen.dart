@@ -19,15 +19,20 @@ class HomeScreen extends StatefulWidget {
 
 class _HomeScreenState extends State<HomeScreen> {
   int _index = 0;
+  StudentProvider? _students;
+  DeviceProvider? _device;
   StreamSubscription<CardScan>? _scans;
+
+  late final AppLifecycleListener _lifecycle;
 
   @override
   void initState() {
     super.initState();
+    _lifecycle = AppLifecycleListener(onResume: () => context.read<StudentProvider>().syncLogs());
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
-      final students = context.read<StudentProvider>();
-      context.read<DeviceProvider>().attachStudentProvider(students);
+      final students = _students = context.read<StudentProvider>()..active = true;
+      _device = context.read<DeviceProvider>()..attachStudentProvider(students);
       _scans = students.cardScans.listen(_onCard);
       students.syncLogs();
     });
@@ -35,6 +40,10 @@ class _HomeScreenState extends State<HomeScreen> {
 
   @override
   void dispose() {
+    // Đăng xuất: ngừng ghi nhận thẻ và đồng bộ trên máy này.
+    _students?.active = false;
+    _device?.studentProvider = null;
+    _lifecycle.dispose();
     _scans?.cancel();
     super.dispose();
   }

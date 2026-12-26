@@ -63,6 +63,7 @@ if (process.env.MONGODB_URI) {
 // Khởi tạo MQTT Service & XiaoZhi Service
 const mqttService = require('./services/mqtt.service');
 mqttService.connect();
+require('./services/attendance_store').listenToReader(mqttService.client);
 XiaoZhiService.connect();
 
 // Routes

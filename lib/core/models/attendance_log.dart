@@ -33,9 +33,12 @@ class AttendanceLog {
     this.synced = false,
   });
 
-  AttendanceLog markSynced() => AttendanceLog(
+  AttendanceLog markSynced() => _copy(synced: true);
+  AttendanceLog withStudentId(String id) => _copy(studentId: id);
+
+  AttendanceLog _copy({String? studentId, bool? synced}) => AttendanceLog(
         id: id,
-        studentId: studentId,
+        studentId: studentId ?? this.studentId,
         studentName: studentName,
         studentCode: studentCode,
         className: className,
@@ -45,7 +48,7 @@ class AttendanceLog {
         doorOpened: doorOpened,
         score: score,
         hasPhoto: hasPhoto,
-        synced: true,
+        synced: synced ?? this.synced,
       );
 
   /// Ngày theo giờ Việt Nam, trùng cách backend chia thư mục.
@@ -74,7 +77,7 @@ class AttendanceLog {
         className: (json['className'] ?? '').toString(),
         rfidUid: (json['rfidUid'] ?? '').toString(),
         method: json['method'] == 'face' ? CheckInMethod.face : CheckInMethod.card,
-        timestamp: DateTime.tryParse((json['timestamp'] ?? '').toString()) ?? DateTime.fromMillisecondsSinceEpoch(0),
+        timestamp: DateTime.tryParse((json['timestamp'] ?? '').toString())?.toLocal() ?? DateTime.fromMillisecondsSinceEpoch(0),
         doorOpened: json['doorOpened'] as bool?,
         score: (json['score'] as num?)?.toDouble(),
         hasPhoto: json['hasPhoto'] == true,
